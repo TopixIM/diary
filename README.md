@@ -10,12 +10,12 @@ Preview http://diary.topix.im
 
 https://github.com/Cumulo/calcium-workflow/
 
-项目配对使用正式 Calcit / @calcit/procs `0.44.0`，默认入口为 browser JS，server 为 native。升级后请按锁文件重装依赖并重新编译；部署前需备份存档，并确认服务端使用配套工具链和 native 模块。
+项目配对使用正式 Calcit / @calcit/procs `0.53.0`，默认入口为 browser JS，server 为 native。升级后请按锁文件重装依赖并重新编译；部署前需备份存档，并确认服务端使用配套工具链和 native 模块。
 正式依赖图同时对齐 Cumulo Reel 0.3.9、WS-EDN 0.2.7 与 Recollect 0.3.10；前后端需配套更新。
 
 标准库 0.2.58 与 Calcit 0.44.0 配对，服务端须为目标架构构建 native 库。
 Calcit 模块版本以 `deps.cirru` 为准，npm runtime 以 `package.json` 和 `yarn.lock` 为准。
-安装使用 `caps --ci`、`yarn install --immutable` 和 `caps verify --toolchain`，不替换模块缓存中的源码。
+安装使用 `caps --strict --ci`、`yarn install --immutable` 和 `caps verify --toolchain`，不替换模块缓存中的源码。
 CI 依次执行完整 strict workflow、格式与入口检查、公开定义检查、项目边界测试和前端构建。
 
 子状态适配只在 `app.comp.container/checked-child-states` 校验进入 Diary 组件的 Map 键为 Tag；不把 Respo 的混合 String/Tag/Number cursor 改成 Tag 列表，也不放宽组件 schema。三项附带 `:tests` 验证草稿与混合 cursor 保留、缺失分支原有空种子和错误键拒绝，原生与生成 JS 回放同一份 AST。完整边界回归为 76 项原生、61 项同 AST JS，以及原有六项日期和两项登录宿主合同。

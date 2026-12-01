@@ -110,16 +110,16 @@
               hint-fn $ Fn (Map Tag Dynamic) (Map Tag Dynamic) (-> Unit)
               render-app!
             on-page-touch $ fn ()
-              when (enum? @*store)
-                match @*store
-                  (:offline _) (connect!)
-                  _ &unit
+              match @*store
+                (:offline _) (connect!)
+                _ &unit
               , &unit
             visibility-heartbeat
               fn ()
-                when
-                  not $ enum? @*store
-                  ws-send! $ schema/Op :effect/ping
+                match @*store
+                  (:online _)
+                    ws-send! $ schema/Op :effect/ping
+                  _ &unit
                 , &unit
               , nil
             println "|App started!"
@@ -160,8 +160,16 @@
         'reload! $ %{} 'CodeEntry (:doc |)
           :code $ quote $ defn reload! ()
             if
-              or (non-nil? client-errors) (non-nil? server-errors)
-              hud! |error $ str client-errors &newline server-errors
+              or
+                .some? $ nil->option client-errors
+                .some? $ nil->option server-errors
+              hud! |error $ str
+                match (nil->option client-errors)
+                  (:none) |
+                  (:some value) (str value)
+                , &newline $ match (nil->option server-errors)
+                  (:none) |
+                  (:some value) (str value)
               do (remove-watch! *store :changes) (remove-watch! *states :changes) (clear-cache!) (render-app!)
                 add-watch! *store :changes $ fn (store prev)
                   hint-fn $ Fn StorePayload StorePayload $ -> Unit
@@ -241,12 +249,12 @@
             :code $ quote $ do
               assert= :user/log-in $ &enum:nth
                 parse-cirru-edn-as
-                  format-cirru-edn $ to-server-op $ %:: schema/ClientOp :user/log-in ([] |name |password)
+                  format-cirru-edn $ to-server-op $ schema/ClientOp :user/log-in ([] |name |password)
                   , app.schema/Op
                 , 0
               assert= :session/set-cursor $ &enum:nth
                 parse-cirru-edn-as
-                  format-cirru-edn $ to-server-op $ %:: schema/ClientOp :session/set-cursor
+                  format-cirru-edn $ to-server-op $ schema/ClientOp :session/set-cursor
                     %{} app.util/DateInfo (:year 2026) (:month 9) (:day 29)
                   , app.schema/Op
                 , 0
@@ -288,7 +296,7 @@
                   , value
               true value
           :examples $ []
-          :schema $ quote $ Fn Dynamic (-> Dynamic)
+          :schema $ quote $ Fn Dynamic (-> Dynamic) (:open :decode)
           :tests $ [] $ %{} 'TestEntry (:name |recursively-converts-struct-patches)
             :code $ quote $ let
                 value $ %{} schema/ClientRouter (:name :home)
@@ -319,6 +327,7 @@
           :schema $ quote $ Fn Dynamic Message Bool
             -> $ Result (Option schema/ClientSnapshot) Tag
             :generics Message
+            :open :decode
           :tests $ []
             %{} 'TestEntry (:name |rejects-map)
               :code $ quote $ assert= (Result :err :message-envelope)
@@ -572,11 +581,11 @@
             if (enum? value)
               and
                 = size $ &enum:count value
-                = (&enum:nth value 0)
+                &= (&enum:nth value 0)
                   if (= size 1) :none :some
               , false
           :examples $ []
-          :schema $ quote $ Fn Input Number (-> Bool) (:generics Input)
+          :schema $ quote $ Fn Input Number (-> Bool) (:generics Input) (:open :decode)
       :ns $ %{} 'NsEntry (:doc |)
         :code $ quote $ ns app.client-state
           :require (app.schema :as schema)
@@ -629,8 +638,12 @@
                   let
                       store-typed $ :store store-map
                       session $ :session store-typed
-                      router $ either (:router store-typed) (schema/ClientRouter :name :home :data nil)
-                      router-data $ either (:data router) ({})
+                      router $ :router store-typed
+                      router-data $ match
+                        nil->option $ :data router
+                        (:none) ({})
+                        (:some value)
+                          if (&= value false) ({}) value
                       diary $ .unwrap-or (:diary store-typed) schema/diary
                       user $ .unwrap-or (:user store-typed)
                         schema/ClientUser :name | :id | :nickname | :avatar None
@@ -698,8 +711,10 @@
           :doc "|Read the String id of a toast message rendered by respo-message."
           :code $ quote $ defn message-id-of (info)
             match (&map:get info :id)
-              (:some id)
-                if (string? id) id $ raise "|expected message id as a String"
+              (:some raw)
+                match (try-decode-map-as raw String)
+                  (:ok id) id
+                  (:err _) (raise "|expected message id as a String")
               (:none) (raise "|expected message id as a String")
           :examples $ []
           :schema $ quote $ Fn (Map Tag V) (-> String) (:generics V)
@@ -795,7 +810,7 @@
               if (&struct:matches? value DiaryEditorState) value $ raise "|expected DiaryEditorState in component states"
               raise "|expected DiaryEditorState in component states"
           :examples $ []
-          :schema $ quote $ Fn Input (-> DiaryEditorState) (:generics Input)
+          :schema $ quote $ Fn Input (-> DiaryEditorState) (:generics Input) (:open :decode)
         'comp-diary $ %{} 'CodeEntry (:doc |)
           :code $ quote $ defcomp comp-diary (states date-info diary)
             let
@@ -806,7 +821,9 @@
                 initial-state $ DiaryEditorState :text $ :text diary
                 state $ as-diary-editor-state $ match (&map:get states :data)
                   (:some original-state)
-                    if (nil? original-state) initial-state original-state
+                    match (nil->option original-state)
+                      (:none) initial-state
+                      (:some value) value
                   (:none) initial-state
               div
                 {}
@@ -901,7 +918,7 @@
               let
                   plugin $ use-prompt (>> states :food)
                     {} (:text "|What have you eaten:")
-                      :initial $ or (:food diary) |
+                      :initial $ :food diary
                 div
                   {} $ :class-name css-record-layout
                   comp-guide "|What did you eat?"
@@ -917,7 +934,7 @@
               let
                   plugin $ use-prompt (>> states :sleep)
                     {} (:text "|How did you sleep:")
-                      :initial $ or (:sleep diary) |
+                      :initial $ :sleep diary
                 div
                   {} $ :class-name css-record-layout
                   comp-guide "|How did you sleep?"
@@ -933,7 +950,7 @@
               let
                   plugin $ use-prompt (>> states :mood)
                     {} (:text "|What's the feelings today:")
-                      :initial $ or (:mood diary) |
+                      :initial $ :mood diary
                 div
                   {} (:class-name css-record-layout)
                     :style $ merge $ {} (:align-items :start)
@@ -950,7 +967,7 @@
               let
                   plugin $ use-prompt (>> states :place)
                     {} (:text "|Where have you been today:")
-                      :initial $ or (:place diary) |
+                      :initial $ :place diary
                 div
                   {} (:class-name css-record-layout)
                     :style $ {} $ :align-items :center
@@ -967,7 +984,7 @@
               let
                   plugin $ use-prompt (>> states :highlight)
                     {} (:text "|Highlights of this day:")
-                      :initial $ or (:highlight diary) |
+                      :initial $ :highlight diary
                 div
                   {} (:class-name css-record-layout)
                     :style $ {} $ :align-items :center
@@ -984,7 +1001,7 @@
               let
                   plugin $ use-prompt (>> states :met)
                     {} (:text "|Met with people:")
-                      :initial $ or (:met diary) |
+                      :initial $ :met diary
                 div
                   {} (:class-name css-record-layout)
                     :style $ {} $ :align-items :center
@@ -1001,7 +1018,7 @@
               let
                   plugin $ use-prompt (>> states :exercise)
                     {} (:text "|Performed exercises:")
-                      :initial $ or (:exercise diary) |
+                      :initial $ :exercise diary
                 div
                   {} (:class-name css-record-layout)
                     :style $ {} $ :align-items :center
@@ -1018,7 +1035,7 @@
               let
                   plugin $ use-prompt (>> states :pains)
                     {} (:text |Pains:)
-                      :initial $ or (:pains diary) |
+                      :initial $ :pains diary
                 div
                   {} (:class-name css-record-layout)
                     :style $ {} $ :align-items :center
@@ -1112,7 +1129,7 @@
               if (&struct:matches? value LoginState) value $ raise "|expected LoginState in component states"
               raise "|expected LoginState in component states"
           :examples $ []
-          :schema $ quote $ Fn Input (-> LoginState) (:generics Input)
+          :schema $ quote $ Fn Input (-> LoginState) (:generics Input) (:open :decode)
         'comp-login $ %{} 'CodeEntry (:doc |)
           :code $ quote $ defcomp comp-login (states)
             let
@@ -1300,8 +1317,8 @@
                 offset $ + (* 7 col) row
                 this-day $ first-day .plus $ js-object (:days offset)
                 today $ luxon-from-map today-info
-                cursor-month $ or (:month cursor) 0
-                cursor-day $ or (:day cursor) 0
+                cursor-month $ :month cursor
+                cursor-day $ :day cursor
                 same-month? $ = (this-day :month) cursor-month
                 today? $ same-luxon-day? this-day today
                 selected? $ and
@@ -1857,7 +1874,7 @@
         'css-nav $ %{} 'CodeEntry (:doc |)
           :code $ quote $ defstyle css-nav
             {} $ |$0 $ {} (:width 64) (:padding "|16px 0") (:font-size 16)
-              :border-right $ str "|1px solid " $ hsl 0 0 0 (%:: Option :some 0.05)
+              :border-right $ str "|1px solid " $ hsl 0 0 0 (Some 0.05)
               :font-family ui/font-fancy
               :align-items :center
               :background-color $ hsl 0 0 97
@@ -1941,7 +1958,7 @@
               div
                 {} (:class-name css/font-fancy)
                   :style $ {} (:font-size 32) (:font-weight 100)
-                <> $ str "|Hello! " $ or (:name user) |
+                <> $ str "|Hello! " $ :name user
               =< nil 16
               div
                 {} $ :class-name css/row
@@ -2217,7 +2234,7 @@
                     raise |Expected-nominal-client-operation
               raise |Expected-client-operation
           :examples $ []
-          :schema $ quote $ Fn Input (-> ClientOp) (:generics Input)
+          :schema $ quote $ Fn Input (-> ClientOp) (:generics Input) (:open :decode)
           :tests $ []
             %{} 'TestEntry (:name |nominal-operation-preserves-payload)
               :code $ quote $ let
@@ -2417,7 +2434,7 @@
             let
                 op-id $ generate-id!
                 op-time $ -> (get-time!) get-timestamp
-              if config/dev? $ println |Dispatch! (str op) sid
+              if config/dev? $ println |Dispatch! (&enum:nth op 0) sid
               match op
                 (:effect/persist) (persist-db!)
                 (:effect/ping)
@@ -2579,6 +2596,7 @@
           :schema $ quote $ Fn Input
             -> $ Map Tag Dynamic
             :generics Input
+            :open :decode
         'on-exit! $ %{} 'CodeEntry (:doc |)
           :code $ quote $ defn on-exit! () (persist-db!) (; println "|exit code is...") (quit! 0)
           :examples $ []
@@ -2675,7 +2693,7 @@
             %{} 'TestEntry (:name |decodes-nested-legacy-struct-payload)
               :code $ quote $ let
                   legacy $ format-cirru-edn $ :: :diary/copy-yesterday
-                    %{} schema/CopyYesterday $ :date-info $ %{} app.util/DateInfo (:year 2026) (:month 9) (:day 30)
+                    schema/CopyYesterday :date-info $ app.util/DateInfo :year 2026 :month 9 :day 30
                   op $ parse-client-op legacy
                 match op
                   (:diary/copy-yesterday payload)
@@ -2738,7 +2756,7 @@
               :tags $ #{} :regression
             %{} 'TestEntry (:name |preserves-nominal-operation-payload)
               :code $ quote $ let
-                  original $ %:: schema/Op :session/set-cursor $ %{} app.util/DateInfo (:year 2026) (:month 9) (:day 29)
+                  original $ schema/Op :session/set-cursor $ %{} app.util/DateInfo (:year 2026) (:month 9) (:day 29)
                   op $ parse-client-op $ format-cirru-edn original
                 assert= original op
               :tags $ #{} :regression
@@ -2756,20 +2774,18 @@
                 fn (diary)
                   hint-fn $ Fn schema/Diary $ -> Unit
                   let
-                      original $ %:: schema/Op :diary/add-one diary
+                      original $ schema/Op :diary/add-one diary
                     assert= original $ parse-client-op $ format-cirru-edn original
               :tags $ #{} :regression
             %{} 'TestEntry (:name |saves-diary-from-client-map-payload)
               :code $ quote $ let
                   user $ struct-with schema/user (:id |user-1) (:name |tester)
-                  session $ %{} schema/Session (:id 1) (:nickname |) (:router schema/router)
-                    :messages $ {}
-                    :user-id $ Some |user-1
-                    :cursor $ %{} app.util/DateInfo (:year 2026) (:month 9) (:day 29)
-                  db $ %{} schema/Database
-                    :users $ {} $ |user-1 user
-                    :sessions $ {} $ 1 session
-                    :today $ %{} app.util/DateInfo (:year 2026) (:month 9) (:day 29)
+                  session $ schema/Session :id 1 :nickname | :router schema/router :messages ({}) :user-id (Some |user-1) :cursor $ app.util/DateInfo :year 2026 :month 9 :day 29
+                  db $ schema/Database :users
+                    {} $ |user-1 user
+                    , :sessions
+                      {} $ 1 session
+                      , :today $ app.util/DateInfo :year 2026 :month 9 :day 29
                   raw $ &map:dissoc
                     &merge (&struct:to-map schema/diary)
                       {} (:date |2026-09-29) (:text |saved-entry)
@@ -3039,6 +3055,7 @@
           :examples $ []
           :schema $ quote $ Fn Dynamic
             -> $ Map Tag Dynamic
+            :open :decode
           :tests $ [] $ %{} 'TestEntry (:name |normalizes-empty-legacy-records)
             :code $ quote $ let
                 raw $ {}
@@ -3091,6 +3108,7 @@
           :schema $ quote $ Fn Input String
             -> $ Map Tag Dynamic
             :generics Input
+            :open :decode
         'parse-stored-db $ %{} 'CodeEntry (:doc |)
           :code $ quote $ defn parse-stored-db (text)
             match (parse-stored-db-with-format text)
