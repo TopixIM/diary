@@ -128,7 +128,9 @@
           :schema $ quote $ Fn (-> Unit) (:features :io :js-ffi :state)
         'mount-target $ %{} 'CodeEntry (:doc |)
           :code $ quote $ defn mount-target ()
-            unsafe-coerce (js/document.querySelector |.app) (JsNullish respo.dom/DomElement)
+            match (query-selector |.app)
+              (:none) nil
+              (:some element) element
           :examples $ []
           :schema $ quote $ Fn
             -> $ JsNullish respo.dom/DomElement
@@ -275,6 +277,7 @@
             app.util :as util
             js-ffi.browser :as browser
             app.client-state :refer $ try-client-message
+            respo.ffi.browser :refer $ query-selector
     'app.client-state $ %{} 'FileEntry
       :defs $ {}
         'normalize-wire-value $ %{} 'CodeEntry (:doc |)
