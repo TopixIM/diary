@@ -834,9 +834,9 @@
                   div
                     {} $ :style $ {} (:flex-shrink 0)
                     <> date $ str-spaced css/font-fancy style-date-preview
-                  =< nil 8
+                  space-y 8
                   comp-records states diary date
-                =< 32 nil
+                space-x 32
                 div
                   {}
                     :class-name $ str-spaced css/flex css/column
@@ -1090,7 +1090,7 @@
             respo.css :refer $ defstyle
             respo-ui.core :refer $ hsl
             respo-ui.css :as css
-            respo.comp.space :refer $ =<
+            respo.comp.space :refer $ space-x space-y
             respo.comp.inspect :refer $ comp-inspect
             respo-ui.core :as ui
             app.schema :as schema
@@ -1143,7 +1143,7 @@
                   {} (:class-name css/column)
                     :style $ {} $ :align-items :center
                   div ({}) (<> "|Very tiny app for adding diaries.")
-                  =< nil 16
+                  space-y 16
                   div ({})
                     div ({})
                       input $ {} (:placeholder |Username) (:class-name css/input)
@@ -1154,7 +1154,7 @@
                             -> Unit
                           d! $ app.schema/ClientOp :states cursor $ assoc state :username
                             decode-map-as (:value e) 'String
-                    =< nil 8
+                    space-y 8
                     div ({})
                       input $ {} (:placeholder |Password) (:class-name css/input)
                         :value $ :password state
@@ -1164,12 +1164,12 @@
                             -> Unit
                           d! $ app.schema/ClientOp :states cursor $ assoc state :password
                             decode-map-as (:value e) 'String
-                  =< nil 8
+                  space-y 8
                   div
                     {} $ :style $ {} (:text-align :right)
                     span $ {} (:inner-text "|Sign up") (:class-name css/link)
                       :on-click $ on-submit (:username state) (:password state) true
-                    =< 8 nil
+                    space-x 8
                     span $ {} (:inner-text "|Log in") (:class-name css/link)
                       :on-click $ on-submit (:username state) (:password state) false
           :examples $ []
@@ -1245,7 +1245,7 @@
           :require
             respo.core :refer $ defcomp <> div input button span
             respo.css :refer $ defstyle
-            respo.comp.space :refer $ =<
+            respo.comp.space :refer $ space-x space-y
             respo.comp.inspect :refer $ comp-inspect
             respo-ui.core :as ui
             respo-ui.css :as css
@@ -1381,7 +1381,7 @@
                 {} (:class-name css/row)
                   :style $ {} (:align-items :center) (:flex-shrink 0)
                 <> (cursor-date .to-format |yyyy-MM-dd) (str-spaced css/font-fancy style-date-main)
-                =< 8 nil
+                space-x 8
                 match (:time diary)
                   (:some millis)
                     <>
@@ -1418,7 +1418,7 @@
                   div ({})
                     <> $ :text diary
                   comp-divider "|32px 0"
-              =< nil 16
+              space-y 16
               if
                 .some? $ :time diary
                 div ({})
@@ -1839,7 +1839,7 @@
             respo-ui.core :refer $ hsl
             respo-ui.core :as ui
             respo-ui.css :as css
-            respo.comp.space :refer $ =<
+            respo.comp.space :refer $ space-x space-y
             respo.core :refer $ defcomp <> list-> span div a button
             respo.css :refer $ defstyle
             |luxon :refer $ DateTime
@@ -1867,7 +1867,7 @@
                     :style $ {} $ :cursor |pointer
                     :on-click $ on-navigate :profile
                   <> $ if logged-in? |Me |Guest
-                  =< 8 nil
+                  space-x 8
                   <> $ str count-members
           :examples $ []
           :schema $ quote $ Fn Bool Number (-> respo.schema/Component)
@@ -1946,7 +1946,7 @@
             respo.css :refer $ defstyle
             respo-ui.css :as css
             respo-ui.core :as ui
-            respo.comp.space :refer $ =<
+            respo.comp.space :refer $ space-x
             respo.core :refer $ defcomp <> span div
     'app.comp.profile $ %{} 'FileEntry
       :defs $ {}
@@ -1959,11 +1959,11 @@
                 {} (:class-name css/font-fancy)
                   :style $ {} (:font-size 32) (:font-weight 100)
                 <> $ str "|Hello! " $ :name user
-              =< nil 16
+              space-y 16
               div
                 {} $ :class-name css/row
                 <> |Members:
-                =< 8 nil
+                space-x 8
                 respo.core/keyed->
                   {} $ :class-name css/row
                   map-list-kv members $ fn (id nickname)
@@ -1971,7 +1971,7 @@
                     respo.core/keyed-element id $ div
                       {} $ :class-name css-member-label
                       <> nickname
-              =< nil 48
+              space-y 48
               div ({})
                 button
                   {} (:class-name css/button)
@@ -2004,7 +2004,7 @@
             respo-ui.core :as ui
             respo.css :refer $ defstyle
             respo.core :refer $ defcomp list-> button <> span div a
-            respo.comp.space :refer $ =<
+            respo.comp.space :refer $ space-x space-y
             app.config :as config
     'app.config $ %{} 'FileEntry
       :defs $ {}
