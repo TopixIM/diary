@@ -68,7 +68,7 @@
         'current-hour! $ %{} 'CodeEntry (:doc |)
           :code $ quote $ defn current-hour! ()
             let
-                now $ js-cast (new js/Date) 'app.client/BrowserDate
+                now $ js-cast (calcit.js/new js/Date) 'app.client/BrowserDate
               now .get-hours
           :examples $ []
           :schema $ quote $ Fn (-> Number) (:features :js-ffi)
@@ -100,7 +100,7 @@
         'main! $ %{} 'CodeEntry (:doc |)
           :code $ quote $ defn main! ()
             println "|Running mode:" $ if config/dev? |dev |release
-            if config/dev? $ load-console-formatter!
+            if config/dev? $ calcit.js/load-console-formatter!
             render-app!
             connect!
             add-watch! *store :changes $ fn (store prev)
@@ -1674,7 +1674,7 @@
         'luxon-from-map $ %{} 'CodeEntry (:doc |)
           :code $ quote $ defn luxon-from-map (date-info)
             js-cast
-              .!fromObject DateTime $ to-js-data date-info
+              .!fromObject DateTime $ calcit.js/to-js-data date-info
               , 'app.comp.month/LuxonDateTime
           :examples $ []
           :schema $ quote $ Fn app.util/DateInfo (-> LuxonDateTime) (:features :js-ffi)
@@ -3983,7 +3983,7 @@
         'get-today! $ %{} 'CodeEntry (:doc |)
           :code $ quote $ defn get-today! ()
             let
-                now $ js-cast (new js/Date) 'app.util/BrowserDate
+                now $ js-cast (calcit.js/new js/Date) 'app.util/BrowserDate
               DateInfo :year (now .get-full-year) :month
                 inc $ now .get-month
                 , :day $ now .get-date
