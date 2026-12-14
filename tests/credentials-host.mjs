@@ -13,17 +13,27 @@ import { DateTime } from "luxon";
 
 const tag = (name) => core.newTag(name);
 const list = (...values) => core.arrayToList(values);
+const isTypedEnum = (val) => Boolean(val && typeof val === "object" && "__enum" in val);
+const field = (obj, name) => (typeof obj?.get === "function" ? obj.get(tag(name)) : obj?.[name]);
+const enumTag = (val) => (isTypedEnum(val) ? tag(val.tag) : val?.tag);
+const enumFields = (val) => (isTypedEnum(val) ? val.fields : val?.extra);
+const enumMatchesDef = (val, def) => (isTypedEnum(val) ? val.__enum === def.name : val?.enumPrototype === def);
+const toArray = (xs) => (Array.isArray(xs) ? xs : core.listToArray(xs));
 
 // Follow the real Respo Element/Component/ChildPair tree, not copied callbacks.
 function clickHandlers(node) {
   if (node == null) return [];
-  if (core.enum_$q_(node)) return node.extra.length ? clickHandlers(node.extra[0]) : [];
-  const handler = node.get(tag("event"))?.get(tag("click"));
-  const children = node.get(tag("children"));
+  if (isTypedEnum(node) || core.enum_$q_(node)) {
+    const fields = enumFields(node);
+    return fields?.length ? clickHandlers(fields[0]) : [];
+  }
+  const eventMap = field(node, "event");
+  const handler = eventMap ? field(eventMap, "click") : undefined;
+  const children = field(node, "children");
   return [
     ...(handler ? [handler] : []),
-    ...clickHandlers(node.get(tag("tree"))),
-    ...(children ? core.listToArray(children).flatMap(child => clickHandlers(child.get(tag("node")))) : []),
+    ...clickHandlers(field(node, "tree")),
+    ...(children ? toArray(children).flatMap(child => clickHandlers(field(child, "node"))) : []),
   ];
 }
 
@@ -158,12 +168,12 @@ try {
   sockets[0].onopen({});
   incoming(sockets[0], list(tag("replace"), rawStore));
   const firstSnapshot = snapshot();
-  assert.equal(firstSnapshot.get(tag("store")).get(tag("count")), 1);
+  assert.equal(field(field(firstSnapshot, "store"), "count"), 1);
   assert.equal(core.deref(_$s_awaiting_snapshot_$q_), false);
   incoming(sockets[0], list(tag("assoc"), tag("count"), 2));
   const accepted = snapshot();
-  assert.equal(core.enum_$q_(accepted.get(tag("raw"))), true);
-  assert.equal(accepted.get(tag("store")).get(tag("count")), 2);
+  assert.equal(isTypedEnum(field(accepted, "raw")) || core.enum_$q_(field(accepted, "raw")), true);
+  assert.equal(field(field(accepted, "store"), "count"), 2);
   // The actual component consumes the already-decoded ClientStore.
   assert.ok(comp_container(map(), core.deref(_$s_store)));
 
@@ -179,7 +189,7 @@ try {
   assert.equal(core.deref(_$s_awaiting_snapshot_$q_), true);
   assert.equal(patchWarnings.some(line => line.includes("private-patch-payload")), false);
   incoming(sockets[1], list(tag("replace"), rawStore), list(tag("assoc"), tag("count"), 5));
-  assert.equal(snapshot().get(tag("store")).get(tag("count")), 5);
+  assert.equal(field(field(snapshot(), "store"), "count"), 5);
   assert.equal(core.deref(_$s_awaiting_snapshot_$q_), false);
   assert.equal(core.deref(_$s_resync_attempted_$q_), false);
   assert.ok(comp_container(map(), core.deref(_$s_store)));
@@ -203,7 +213,7 @@ try {
   incoming(sockets[2], list(tag("assoc"), tag("count"), 99));
   assert.equal(snapshot(), beforeWireError, "An incremental patch cannot recover a broken wire sequence");
   incoming(sockets[2], list(tag("replace"), rawStore));
-  assert.equal(snapshot().get(tag("store")).get(tag("count")), 1);
+  assert.equal(field(field(snapshot(), "store"), "count"), 1);
   assert.equal(core.deref(_$s_awaiting_snapshot_$q_), false);
   assert.equal(core.deref(_$s_resync_attempted_$q_), false);
 
@@ -211,12 +221,12 @@ try {
   const optionWireStore = map(["logged-in?", false], ["reel-length", 0], ["count", 1], ["color", "#123456"], ["user", null], ["router", router], ["today", date],
     ["session", map(["id", 9], ["nickname", ""], ["user-id", "user-1"], ["messages", map()], ["router", map(["name", tag("home")], ["data", null])], ["cursor", date])]);
   incoming(sockets[2], list(tag("replace"), optionWireStore));
-  const optionStore = snapshot().get(tag("store"));
-  assert.equal(optionStore.get(tag("user")).tag, tag("none"));
-  assert.equal(optionStore.get(tag("diary")).tag, tag("none"));
-  const userId = optionStore.get(tag("session")).get(tag("user-id"));
-  assert.equal(userId.tag, tag("some"));
-  assert.equal(userId.extra[0], "user-1");
+  const optionStore = field(snapshot(), "store");
+  assert.equal(enumTag(field(optionStore, "user")), tag("none"));
+  assert.equal(enumTag(field(optionStore, "diary")), tag("none"));
+  const userId = field(field(optionStore, "session"), "user-id");
+  assert.equal(enumTag(userId), tag("some"));
+  assert.equal(enumFields(userId)[0], "user-1");
   assert.ok(comp_container(map(), core.deref(_$s_store)));
 } finally {
   const active = core.deref(ws._$s_global_client);
@@ -315,8 +325,8 @@ try {
     assert.equal(submitted.length, 1);
     const operation = core.parse_cirru_edn(submitted[0]);
     assert.equal(core._$n_enum_$o_nth(operation, 0), tag("router/change"));
-    assert.equal(actions.at(-1).enumPrototype, ClientOp);
-    assert.equal(core._$n_enum_$o_nth(actions.at(-1), 1).get(tag("name")), tag(route));
+    assert.equal(enumMatchesDef(actions.at(-1), ClientOp), true);
+    assert.equal(field(enumFields(actions.at(-1))[0], "name"), tag(route));
   }
   const footerHandlers = clickHandlers(comp_month_footer());
   assert.equal(footerHandlers.length, 21, "All twelve months and nine existing year controls remain reachable");
@@ -325,14 +335,14 @@ try {
     handler(core._$n__$M_(), wrapped);
     assert.equal(submitted.length, 1);
     const op = actions.at(-1);
-    assert.equal(op.enumPrototype, ClientOp);
-    assert.equal(op.tag, tag("session/merge-cursor"));
-    const patch = op.extra[0];
-    const optional = (field) => {
-      const value = patch.get(tag(field));
-      if (value.tag === tag("none")) return null;
-      assert.equal(value.tag, tag("some"));
-      return value.extra[0];
+    assert.equal(enumMatchesDef(op, ClientOp), true);
+    assert.equal(enumTag(op), tag("session/merge-cursor"));
+    const patch = enumFields(op)[0];
+    const optional = (fieldName) => {
+      const value = field(patch, fieldName);
+      if (enumTag(value) === tag("none")) return null;
+      assert.equal(enumTag(value), tag("some"));
+      return enumFields(value)[0];
     };
     assert.equal(optional("month"), index < 12 ? index + 1 : null);
     assert.equal(optional("year"), index < 12 ? null : 2026 - (index - 12));
@@ -352,8 +362,8 @@ try {
     core._$o__$o_(tag("states"), list()),
     core._PCT__$o__$o_(Op, tag("user/log-out")),
     // Host-created malformed envelopes must also fail before effects.
-    new core.CalcitEnumValue(tag("router/change"), [core._$n__$M_(tag("name"), tag("home"))], ClientOp),
-    new core.CalcitEnumValue(tag("user/log-in"), [list(42, "password")], ClientOp),
+    { __enum: ClientOp.name, tag: "router/change", fields: [core._$n__$M_(tag("name"), tag("home"))] },
+    { __enum: ClientOp.name, tag: "user/log-in", fields: [list(42, "password")] },
   ]) {
     assert.throws(() => wrapped(invalid));
     assert.equal(core.deref(_$s_states), stateAfterLocalEdit);
@@ -372,9 +382,9 @@ try {
     assert.equal(result, undefined);
     assert.deepEqual(order, ["dispatch", "storage"]);
     assert.equal(actions.length, 1);
-    assert.equal(actions[0].enumPrototype, ClientOp, "Deliver a nominal ClientOp, not a legacy tag/tuple");
-    assert.equal(core._$n_enum_$o_nth(actions[0], 0), tag(variant));
-    assert.deepEqual(core.listToArray(core._$n_enum_$o_nth(actions[0], 1)), [username, password]);
+    assert.equal(enumMatchesDef(actions[0], ClientOp), true, "Deliver a nominal ClientOp, not a legacy tag/tuple");
+    assert.equal(enumTag(actions[0]), tag(variant));
+    assert.deepEqual(toArray(enumFields(actions[0])[0]), [username, password]);
     assert.equal(submitted.length, 1);
     const wire = core.parse_cirru_edn(submitted[0]);
     assert.equal(core._$n_enum_$o_nth(wire, 0), tag(variant));
