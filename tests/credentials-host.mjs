@@ -23,7 +23,7 @@ const toArray = (xs) => (Array.isArray(xs) ? xs : core.listToArray(xs));
 // Follow the real Respo Element/Component/ChildPair tree, not copied callbacks.
 function clickHandlers(node) {
   if (node == null) return [];
-  if (isTypedEnum(node) || core.enum_$q_(node)) {
+  if (isTypedEnum(node)) {
     const fields = enumFields(node);
     return fields?.length ? clickHandlers(fields[0]) : [];
   }
@@ -172,7 +172,7 @@ try {
   assert.equal(core.deref(_$s_awaiting_snapshot_$q_), false);
   incoming(sockets[0], list(tag("assoc"), tag("count"), 2));
   const accepted = snapshot();
-  assert.equal(isTypedEnum(field(accepted, "raw")) || core.enum_$q_(field(accepted, "raw")), true);
+  assert.equal(isTypedEnum(field(accepted, "raw")), true);
   assert.equal(field(field(accepted, "store"), "count"), 2);
   // The actual component consumes the already-decoded ClientStore.
   assert.ok(comp_container(map(), core.deref(_$s_store)));
