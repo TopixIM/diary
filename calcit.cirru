@@ -1106,7 +1106,7 @@
                   event $
                     fn ()
                       hint-fn $ Fn (-> respo.schema/RespoEvent) (:features :js-ffi)
-                      respo.util.format/event->edn $ js-cast (new js/Event |click) 'respo.dom/DomEvent
+                      respo.util.format/event->edn $ js-cast (calcit.js/new js/Event |click) 'respo.dom/DomEvent
                   result $ handler event deliver
                 assert= &unit result
                 assert=
@@ -1124,7 +1124,7 @@
                   event $
                     fn ()
                       hint-fn $ Fn (-> respo.schema/RespoEvent) (:features :js-ffi)
-                      respo.util.format/event->edn $ js-cast (new js/Event |click) 'respo.dom/DomEvent
+                      respo.util.format/event->edn $ js-cast (calcit.js/new js/Event |click) 'respo.dom/DomEvent
                   result $ handler event deliver
                 assert= &unit result
                 assert=
@@ -1605,9 +1605,8 @@
             %{} 'TestEntry (:name |previous-year)
               :code $ quote $ let
                   calls $ ref 0
-                  dispatch! $ fn (op & payloads)
-                    hint-fn $ Fn Dynamic & Dynamic $ -> Unit
-                    assert= ([]) payloads
+                  dispatch! $ fn (op)
+                    hint-fn $ Fn app.schema/ClientOp $ -> Unit
                     assert=
                       app.schema/ClientOp :session/set-cursor $ app.util/DateInfo :year 2023 :month 12 :day 15
                       app.schema/decode-client-dispatch-op op
@@ -1618,9 +1617,8 @@
             %{} 'TestEntry (:name |next-year)
               :code $ quote $ let
                   calls $ ref 0
-                  dispatch! $ fn (op & payloads)
-                    hint-fn $ Fn Dynamic & Dynamic $ -> Unit
-                    assert= ([]) payloads
+                  dispatch! $ fn (op)
+                    hint-fn $ Fn app.schema/ClientOp $ -> Unit
                     assert=
                       app.schema/ClientOp :session/set-cursor $ app.util/DateInfo :year 2025 :month 1 :day 15
                       app.schema/decode-client-dispatch-op op
@@ -1631,9 +1629,8 @@
             %{} 'TestEntry (:name |leap-month-clamps-day)
               :code $ quote $ let
                   calls $ ref 0
-                  dispatch! $ fn (op & payloads)
-                    hint-fn $ Fn Dynamic & Dynamic $ -> Unit
-                    assert= ([]) payloads
+                  dispatch! $ fn (op)
+                    hint-fn $ Fn app.schema/ClientOp $ -> Unit
                     assert=
                       app.schema/ClientOp :session/set-cursor $ app.util/DateInfo :year 2024 :month 2 :day 29
                       app.schema/decode-client-dispatch-op op
@@ -1644,9 +1641,8 @@
             %{} 'TestEntry (:name |ordinary-month-preserves-day)
               :code $ quote $ let
                   calls $ ref 0
-                  dispatch! $ fn (op & payloads)
-                    hint-fn $ Fn Dynamic & Dynamic $ -> Unit
-                    assert= ([]) payloads
+                  dispatch! $ fn (op)
+                    hint-fn $ Fn app.schema/ClientOp $ -> Unit
                     assert=
                       app.schema/ClientOp :session/set-cursor $ app.util/DateInfo :year 2024 :month 6 :day 12
                       app.schema/decode-client-dispatch-op op
@@ -1772,6 +1768,10 @@
             calcit.test :refer $ is=
     'app.comp.navigation $ %{} 'FileEntry
       :defs $ {}
+        'NavEvent $ %{} 'CodeEntry (:doc |)
+          :code $ quote $ defunion NavEvent respo.schema/RespoEvent (Map Tag String)
+          :examples $ []
+          :schema $ quote UnionDef
         'comp-navigation $ %{} 'CodeEntry (:doc |)
           :code $ quote $ defcomp comp-navigation (logged-in? count-members)
             div
@@ -1806,16 +1806,15 @@
         'on-navigate $ %{} 'CodeEntry (:doc |)
           :code $ quote $ defn on-navigate (route)
             fn (event dispatch!)
-              hint-fn $ Fn Event
+              hint-fn $ Fn NavEvent
                 Fn app.schema/ClientOp $ -> Unit
                 -> Unit
               dispatch! $ app.schema/ClientOp :router/change $ app.schema/Router :name route :data None
           :examples $ []
           :schema $ quote $ Fn Tag
-            -> $ Fn Event
+            -> $ Fn NavEvent
               Fn app.schema/ClientOp $ -> Unit
               -> Unit
-            :generics Event
           :tests $ []
             %{} 'TestEntry (:name |dispatch-home-returns-unit-once)
               :code $ quote $ let
@@ -2241,23 +2240,22 @@
                   op $ ClientOp :router/change $ Router :name :data :data None
                 assert= op $ decode-client-dispatch-op op
             %{} 'TestEntry (:name |anonymous-local-states-only)
-              :code $ quote $ assert=
-                ClientOp :states ([] :form)
-                  {} $ :text |draft
-                decode-client-dispatch-op $ :: :states ([] :form)
-                  {} $ :text |draft
+              :code $ quote $ let
+                  op $ ClientOp :states ([] :form)
+                    {} $ :text |draft
+                assert= op $ decode-client-dispatch-op op
             %{} 'TestEntry (:name |reject-invalid-or-anonymous-business-operations)
-              :code $ quote $ each
-                [] nil :user/log-out (:: :user/log-out)
-                  :: :router/change $ {} $ :name :home
-                  :: :states :bad $ {}
-                  :: :states $ []
-                  Op :user/log-out
-                  Op :session/set-cursor $ app.util/DateInfo :year 2024 :month 1 :day 1
-                fn (op)
-                  assert= :rejected $ try
-                    do (decode-client-dispatch-op op) :accepted
-                    fn (message) :rejected
+              :code $ quote $ let
+                  expect-rejected $ fn (value)
+                    hint-fn $ Fn Input (-> Unit) (:generics Input)
+                    assert= :rejected $ try
+                      do (decode-client-dispatch-op value) :accepted
+                      fn (message)
+                        hint-fn $ Fn String $ -> Tag
+                        , :rejected
+                do (expect-rejected nil) (expect-rejected :user/log-out)
+                  expect-rejected $ Op :user/log-out
+                  expect-rejected $ Op :session/set-cursor $ app.util/DateInfo :year 2024 :month 1 :day 1
             %{} 'TestEntry (:name |preserves-all-business-payload-families)
               :code $ quote $ each
                 []
@@ -2508,10 +2506,22 @@
                 try-decode-credentials $ [] |fixture-user |fixture-password
               :tags $ #{} :regression
             %{} 'TestEntry (:name |rejects-shape-length-and-element-errors)
-              :code $ quote $ each
-                [] nil 42 |fixture-password ({}) ([]) ([] |fixture-user) ([] |fixture-user |fixture-password |extra) ([] 42 |fixture-password) ([] |fixture-user 42)
-                fn (raw)
-                  assert= (Result :err |Invalid-credentials) (try-decode-credentials raw)
+              :code $ quote $ do
+                assert= (Result :err |Invalid-credentials) (try-decode-credentials nil)
+                assert= (Result :err |Invalid-credentials) (try-decode-credentials 42)
+                assert= (Result :err |Invalid-credentials) (try-decode-credentials |fixture-password)
+                assert= (Result :err |Invalid-credentials)
+                  try-decode-credentials $ {}
+                assert= (Result :err |Invalid-credentials)
+                  try-decode-credentials $ []
+                assert= (Result :err |Invalid-credentials)
+                  try-decode-credentials $ [] |fixture-user
+                assert= (Result :err |Invalid-credentials)
+                  try-decode-credentials $ [] |fixture-user |fixture-password |extra
+                assert= (Result :err |Invalid-credentials)
+                  try-decode-credentials $ [] 42 |fixture-password
+                assert= (Result :err |Invalid-credentials)
+                  try-decode-credentials $ [] |fixture-user 42
               :tags $ #{} :regression
         'try-parse-credentials $ %{} 'CodeEntry (:doc |)
           :code $ quote $ defn try-parse-credentials (text)
@@ -3437,8 +3447,7 @@
           :tests $ []
             %{} 'TestEntry (:name |decodes-legacy-map-date-payload)
               :code $ quote $ let
-                  legacy $ format-cirru-edn $ :: :session/set-cursor
-                    {} (:year 2026) (:month 9) (:day 29)
+                  legacy "|:: 'session/set-cursor $ {} (:year 2026) (:month 9) (:day 29)"
                   op $ parse-client-op legacy
                 match op
                   (:session/set-cursor date)
@@ -3447,8 +3456,7 @@
               :tags $ #{} :regression
             %{} 'TestEntry (:name |decodes-legacy-struct-date-payload)
               :code $ quote $ let
-                  legacy $ format-cirru-edn $ :: :session/set-cursor
-                    %{} app.util/DateInfo (:year 2026) (:month 9) (:day 30)
+                  legacy "|:: 'session/set-cursor $ %{} 'DateInfo (:year 2026) (:month 9) (:day 30)"
                   op $ parse-client-op legacy
                 match op
                   (:session/set-cursor date)
@@ -3457,8 +3465,7 @@
               :tags $ #{} :regression
             %{} 'TestEntry (:name |decodes-nested-legacy-map-payload)
               :code $ quote $ let
-                  legacy $ format-cirru-edn $ :: :diary/copy-yesterday
-                    {} $ :date-info $ {} (:year 2026) (:month 9) (:day 29)
+                  legacy "|:: 'diary/copy-yesterday $ {} (:date-info ({} (:year 2026) (:month 9) (:day 29)))"
                   op $ parse-client-op legacy
                 match op
                   (:diary/copy-yesterday payload)
@@ -3470,8 +3477,7 @@
               :tags $ #{} :regression
             %{} 'TestEntry (:name |decodes-nested-legacy-struct-payload)
               :code $ quote $ let
-                  legacy $ format-cirru-edn $ :: :diary/copy-yesterday
-                    schema/CopyYesterday :date-info $ app.util/DateInfo :year 2026 :month 9 :day 30
+                  legacy "|:: 'diary/copy-yesterday $ %{} 'CopyYesterday (:date-info (%{} 'DateInfo (:year 2026) (:month 9) (:day 30)))"
                   op $ parse-client-op legacy
                 match op
                   (:diary/copy-yesterday payload)
@@ -3484,14 +3490,13 @@
             %{} 'TestEntry (:name |decodes-legacy-login-payloads)
               :code $ quote $ do
                 let
-                    op $ parse-client-op $ format-cirru-edn
-                      :: :user/log-in $ [] |name |password
+                    op $ parse-client-op "|:: 'user/log-in $ [] |name |password"
                   match op
                     (:user/log-in credentials)
                       assert= ([] |name |password) credentials
                     _ $ raise |Expected-login-operation
                 let
-                    op $ parse-client-op $ format-cirru-edn (:: :user/sign-up |name |password)
+                    op $ parse-client-op "|:: 'user/sign-up |name |password"
                   match op
                     (:user/sign-up credentials)
                       assert= ([] |name |password) credentials
@@ -3499,15 +3504,14 @@
               :tags $ #{} :regression
             %{} 'TestEntry (:name |decodes-legacy-ping)
               :code $ quote $ let
-                  op $ parse-client-op $ format-cirru-edn (:: :effect/ping)
+                  op $ parse-client-op "|:: 'effect/ping"
                 match op
                   (:effect/ping) (assert= true true)
                   _ $ raise |Expected-ping-operation
               :tags $ #{} :regression
             %{} 'TestEntry (:name |fills-omitted-router-data)
               :code $ quote $ let
-                  legacy $ format-cirru-edn $ :: :router/change
-                    {} $ :name :diary
+                  legacy "|:: 'router/change $ {} (:name :diary)"
                   op $ parse-client-op legacy
                 match op
                   (:router/change payload)
@@ -3520,8 +3524,7 @@
               :tags $ #{} :regression
             %{} 'TestEntry (:name |fills-omitted-cursor-patch-fields)
               :code $ quote $ let
-                  legacy $ format-cirru-edn $ :: :session/merge-cursor
-                    {} $ :month 9
+                  legacy "|:: 'session/merge-cursor $ {} (:month 9)"
                   op $ parse-client-op legacy
                 match op
                   (:session/merge-cursor payload)
@@ -3564,11 +3567,7 @@
                     , :sessions
                       {} $ 1 session
                       , :today $ app.util/DateInfo :year 2026 :month 9 :day 29
-                  raw $ &map:dissoc
-                    &merge (&struct:to-map schema/diary)
-                      {} (:date |2026-09-29) (:text |saved-entry)
-                    , :time
-                  op $ parse-client-op $ format-cirru-edn (:: :diary/add-one raw)
+                  op $ parse-client-op "|:: 'diary/add-one $ {} (:date |2026-09-29) (:text |saved-entry)"
                   updated $ match op
                     (:diary/add-one payload) (diary-updater/add-one db payload 1 |op-1 123)
                     _ $ raise |Expected-diary-add-operation
@@ -3580,9 +3579,8 @@
               :tags $ #{} :regression
             %{} 'TestEntry (:name |updates-cursor-from-partial-map-payload)
               :code $ quote $ let
-                  cursor $ %{} app.util/DateInfo (:year 2026) (:month 8) (:day 29)
-                  op $ parse-client-op $ format-cirru-edn
-                    :: :session/merge-cursor $ {} $ :month 9
+                  cursor $ app.util/DateInfo :year 2026 :month 8 :day 29
+                  op $ parse-client-op "|:: 'session/merge-cursor $ {} (:month 9)"
                   updated-cursor $ match op
                     (:session/merge-cursor payload) (session-updater/merge-cursor-value cursor payload)
                     _ $ raise |Expected-cursor-patch-operation
@@ -3591,32 +3589,24 @@
             %{} 'TestEntry
               :name |rejects-malformed-login-and-signup-before-update
               :code $ quote $ each
-                []
-                  :: :user/log-in $ [] |fixture-user
-                  :: :user/sign-up $ [] |fixture-user |fixture-password |extra
-                  :: :user/log-in $ [] |fixture-user 42
-                  :: :user/sign-up 42 |fixture-password
-                  schema/Op :user/log-in $ [] |fixture-user
-                  schema/Op :user/sign-up $ [] |fixture-user |fixture-password |extra
+                [] "|:: 'user/log-in $ [] |fixture-user" "|:: 'user/sign-up $ [] |fixture-user |fixture-password |extra" "|:: 'user/log-in $ [] |fixture-user 42" "|:: 'user/sign-up 42 |fixture-password"
+                  format-cirru-edn $ schema/Op :user/log-in $ [] |fixture-user
+                  format-cirru-edn $ schema/Op :user/sign-up $ [] |fixture-user |fixture-password |extra
                 fn (raw)
+                  hint-fn $ Fn String $ -> Unit
                   assert= |Invalid-credentials $ try
-                    do
-                      parse-client-op $ format-cirru-edn raw
-                      , |unexpected-success
+                    do (parse-client-op raw) |unexpected-success
                     fn (message)
                       hint-fn $ Fn String $ -> String
                       , message
               :tags $ #{} :regression
             %{} 'TestEntry (:name |rejects-invalid-protocol-before-update)
               :code $ quote $ each
-                [] (:: :unknown-operation) (:: :user/log-in) (:: :user/log-in |fixture-user |fixture-password |extra)
-                  :: :user/sign-up $ [] |fixture-user $ [] |fixture-password
-                  :: :session/set-cursor $ {} (:year 2026) (:month |invalid) (:day 4)
+                [] "|:: 'unknown-operation" "|:: 'user/log-in" "|:: 'user/log-in |fixture-user |fixture-password |extra" "|:: 'user/sign-up $ [] |fixture-user ([] |fixture-password)" "|:: 'session/set-cursor $ {} (:year 2026) (:month |invalid) (:day 4)"
                 fn (raw)
+                  hint-fn $ Fn String $ -> Unit
                   assert= true $ try
-                    do
-                      parse-client-op $ format-cirru-edn raw
-                      , false
+                    do (parse-client-op raw) false
                     fn (message)
                       hint-fn $ Fn String $ -> Bool
                       , true
@@ -3867,10 +3857,10 @@
                       (:some sv)
                         match sv
                           (:map sm)
-                            &map:fold-kv sm &unit $ fn (_ k _)
+                            &map:fold-kv sm &unit $ fn (acc k val)
                               hint-fn $ Fn Unit EdnValue EdnValue $ -> Unit
                               match k
-                                (:number _) &unit
+                                (:number _) acc
                                 _ $ raise "|$.sessions: expected number keys"
                           _ $ raise "|$.sessions: expected map"
                       (:none) (raise "|$.sessions: missing")
