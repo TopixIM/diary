@@ -132,10 +132,9 @@ console.log("Credentials host boundaries passed: no storage mutation or invalid 
 const sockets = [];
 const savedGlobals = new Map(["WebSocket", "location", "window", "document", "navigator"].map(key => [key, Object.getOwnPropertyDescriptor(globalThis, key)]));
 const map = (...pairs) => core._$n__$M_(...pairs.flatMap(([key, value]) => [tag(key), value]));
-const variant = (name, ...values) => new core.CalcitEnumValue(tag(name), values);
 const date = map(["year", 2026], ["month", 9], ["day", 29]);
 const router = map(["name", tag("home")], ["data", null]);
-// Absent Option fields (:user, :diary, session :user-id, session router :data) are left out, as the client normalizes `:none` on the wire.
+// Closed recollect@0.4.1 wire frames encode Option::none as nil and Option::some(v) as v.
 const rawStore = map(["logged-in?", false], ["reel-length", 0], ["count", 1], ["color", "#123456"], ["router", router], ["today", date], ["session", map(["id", 9], ["nickname", ""], ["messages", map()], ["router", map(["name", tag("home")])], ["cursor", date])]);
 globalThis.location = { hostname: "patch-fixture.invalid" };
 globalThis.window = { localStorage: { getItem: () => null }, addEventListener() {}, removeEventListener() {} };
@@ -147,7 +146,7 @@ globalThis.WebSocket = class {
   close() { this.onclose?.({}); }
 };
 const snapshot = () => core._$n_enum_$o_nth(store_snapshot(core.deref(_$s_store)), 1);
-const incoming = (socket, ...changes) => socket.onmessage({ data: core.format_cirru_edn(variant("patch", list(...changes))) });
+const incoming = (socket, ...changes) => socket.onmessage({ data: core.format_cirru_edn(list(tag("patch"), list(...changes))) });
 const feedbackBeforePatch = console.warn;
 const errorBeforePatch = console.error;
 const patchWarnings = [];
@@ -157,30 +156,29 @@ try {
   connect_$x_();
   assert.equal(sockets.length, 1);
   sockets[0].onopen({});
-  incoming(sockets[0], variant("replace", rawStore));
+  incoming(sockets[0], list(tag("replace"), rawStore));
   const firstSnapshot = snapshot();
   assert.equal(firstSnapshot.get(tag("store")).get(tag("count")), 1);
   assert.equal(core.deref(_$s_awaiting_snapshot_$q_), false);
-  incoming(sockets[0], variant("assoc", tag("count"), 2));
+  incoming(sockets[0], list(tag("assoc"), tag("count"), 2));
   const accepted = snapshot();
-  assert.equal(accepted.get(tag("raw")).get(tag("count")), 2);
+  assert.equal(core.enum_$q_(accepted.get(tag("raw"))), true);
   assert.equal(accepted.get(tag("store")).get(tag("count")), 2);
   // The actual component consumes the already-decoded ClientStore.
   assert.ok(comp_container(map(), core.deref(_$s_store)));
 
-  incoming(sockets[0], variant("assoc", tag("count"), 3), variant("update-in", list(tag("session"), tag("nickname")), variant("replace", 42)));
+  incoming(sockets[0], list(tag("assoc"), tag("count"), 3), list(tag("update"), tag("session"), list(tag("assoc"), tag("nickname"), 42)));
   assert.equal(snapshot(), accepted, "A bad deep field cannot partially commit raw or typed state");
   assert.equal(sockets.length, 2, "The first invalid patch requests one recovery connection");
   assert.equal(core.deref(_$s_resync_attempted_$q_), true);
   sockets[1].onopen({});
-  incoming(sockets[1], variant("assoc", tag("count"), 4));
-  incoming(sockets[1], variant("update", tag("missing"), variant("replace", "private-patch-payload")));
+  incoming(sockets[1], list(tag("assoc"), tag("count"), 4));
+  incoming(sockets[1], list(tag("update"), tag("missing"), list(tag("replace"), "private-patch-payload")));
   assert.equal(sockets.length, 2, "Repeated failure cannot reconnect forever");
   assert.equal(snapshot(), accepted);
   assert.equal(core.deref(_$s_awaiting_snapshot_$q_), true);
   assert.equal(patchWarnings.some(line => line.includes("private-patch-payload")), false);
-  incoming(sockets[1], variant("replace", rawStore), variant("assoc", tag("count"), 5));
-  assert.equal(snapshot().get(tag("raw")).get(tag("count")), 5);
+  incoming(sockets[1], list(tag("replace"), rawStore), list(tag("assoc"), tag("count"), 5));
   assert.equal(snapshot().get(tag("store")).get(tag("count")), 5);
   assert.equal(core.deref(_$s_awaiting_snapshot_$q_), false);
   assert.equal(core.deref(_$s_resync_attempted_$q_), false);
@@ -202,18 +200,17 @@ try {
   assert.equal(sockets[2].sent.length, 0, "Rejected frames must not dispatch business messages");
   assert.equal(patchWarnings.some(line => line.includes("private-wire-payload")), false);
   assert.ok(patchWarnings.some(line => line.includes(":wire")));
-  incoming(sockets[2], variant("assoc", tag("count"), 99));
+  incoming(sockets[2], list(tag("assoc"), tag("count"), 99));
   assert.equal(snapshot(), beforeWireError, "An incremental patch cannot recover a broken wire sequence");
-  incoming(sockets[2], variant("replace", rawStore));
-  assert.equal(snapshot().get(tag("raw")).get(tag("count")), 1);
+  incoming(sockets[2], list(tag("replace"), rawStore));
   assert.equal(snapshot().get(tag("store")).get(tag("count")), 1);
   assert.equal(core.deref(_$s_awaiting_snapshot_$q_), false);
   assert.equal(core.deref(_$s_resync_attempted_$q_), false);
 
-  // The server sends Option fields as printed `:some`/`:none` variants; the client decodes them back to Option.
-  const optionWireStore = map(["logged-in?", false], ["reel-length", 0], ["count", 1], ["color", "#123456"], ["user", variant("none")], ["router", router], ["today", date],
-    ["session", map(["id", 9], ["nickname", ""], ["user-id", variant("some", "user-1")], ["messages", map()], ["router", map(["name", tag("home")], ["data", variant("none")])], ["cursor", date])]);
-  incoming(sockets[2], variant("replace", optionWireStore));
+  // Closed TwigVal wire frames encode Option::none as nil and Option::some(v) as v; the client decodes them back to Option.
+  const optionWireStore = map(["logged-in?", false], ["reel-length", 0], ["count", 1], ["color", "#123456"], ["user", null], ["router", router], ["today", date],
+    ["session", map(["id", 9], ["nickname", ""], ["user-id", "user-1"], ["messages", map()], ["router", map(["name", tag("home")], ["data", null])], ["cursor", date])]);
+  incoming(sockets[2], list(tag("replace"), optionWireStore));
   const optionStore = snapshot().get(tag("store"));
   assert.equal(optionStore.get(tag("user")).tag, tag("none"));
   assert.equal(optionStore.get(tag("diary")).tag, tag("none"));

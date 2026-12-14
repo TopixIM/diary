@@ -27,7 +27,7 @@
             {} $ :states $ {}
               :cursor $ []
           :examples $ []
-          :schema $ quote $ Ref (Map Tag Dynamic)
+          :schema $ quote $ Ref (Map Tag respo.schema/StateValue)
         '*store $ %{} 'CodeEntry (:doc |)
           :code $ quote $ defref *store (StorePayload :initial)
           :examples $ []
@@ -81,9 +81,7 @@
             when config/dev? $ println |Dispatch op
             match op
               (:states cursor s)
-                reset! *states $ decode-map-as
-                  update-states (deref *states) cursor s
-                  Map Tag Dynamic
+                reset! *states $ update-states (deref *states) cursor s
               (:effect/connect) (connect!)
               _ $ ws-send! $ to-server-op op
             , &unit
@@ -107,7 +105,7 @@
               hint-fn $ Fn StorePayload StorePayload $ -> Unit
               render-app!
             add-watch! *states :changes $ fn (states prev)
-              hint-fn $ Fn (Map Tag Dynamic) (Map Tag Dynamic) (-> Unit)
+              hint-fn $ Fn (Map Tag respo.schema/StateValue) (Map Tag respo.schema/StateValue) (-> Unit)
               render-app!
             on-page-touch $ fn ()
               match @*store
@@ -140,7 +138,7 @@
             let
                 base $ match (store-snapshot @*store)
                   (:some snapshot) (:raw snapshot)
-                  (:none) ({})
+                  (:none) (TwigVal :nil)
               match (try-client-message base data @*awaiting-snapshot?)
                 (:ok next)
                   match next
@@ -151,7 +149,7 @@
                 (:err stage) (reject-server-data! stage)
             , &unit
           :examples $ []
-          :schema $ quote $ Fn Dynamic (-> Unit) (:features :io :js-ffi :state)
+          :schema $ quote $ Fn EdnValue (-> Unit) (:features :io :js-ffi :state)
           :tags $ #{} :js-ffi
         'reject-server-data! $ %{} 'CodeEntry (:doc |)
           :code $ quote $ defn reject-server-data! (stage) (js/console.warn |Client-sync-rejected stage) (reset! *awaiting-snapshot? true)
@@ -161,25 +159,27 @@
           :schema $ quote $ Fn Tag (-> Unit) (:features :io :js-ffi :state)
         'reload! $ %{} 'CodeEntry (:doc |)
           :code $ quote $ defn reload! ()
-            if
-              or
-                .some? $ nil->option client-errors
-                .some? $ nil->option server-errors
-              hud! |error $ str
-                match (nil->option client-errors)
-                  (:none) |
-                  (:some value) (str value)
-                , &newline $ match (nil->option server-errors)
-                  (:none) |
-                  (:some value) (str value)
-              do (remove-watch! *store :changes) (remove-watch! *states :changes) (clear-cache!) (render-app!)
-                add-watch! *store :changes $ fn (store prev)
-                  hint-fn $ Fn StorePayload StorePayload $ -> Unit
-                  render-app!
-                add-watch! *states :changes $ fn (states prev)
-                  hint-fn $ Fn (Map Tag Dynamic) (Map Tag Dynamic) (-> Unit)
-                  render-app!
-                hud! |ok~ |Ok
+            let
+                show-hud! $ js-cast hud! $ Fn String (JsNullish String) (-> Unit) (:features :js-ffi)
+              if
+                or
+                  .some? $ nil->option client-errors
+                  .some? $ nil->option server-errors
+                show-hud! |error $ str
+                  match (nil->option client-errors)
+                    (:none) |
+                    (:some value) (str value)
+                  , &newline $ match (nil->option server-errors)
+                    (:none) |
+                    (:some value) (str value)
+                do (remove-watch! *store :changes) (remove-watch! *states :changes) (clear-cache!) (render-app!)
+                  add-watch! *store :changes $ fn (store prev)
+                    hint-fn $ Fn StorePayload StorePayload $ -> Unit
+                    render-app!
+                  add-watch! *states :changes $ fn (states prev)
+                    hint-fn $ Fn (Map Tag respo.schema/StateValue) (Map Tag respo.schema/StateValue) (-> Unit)
+                    render-app!
+                  show-hud! |ok~ |Ok
             , &unit
           :examples $ []
           :schema $ quote $ Fn (-> Unit) (:features :io :js-ffi :state)
@@ -187,9 +187,12 @@
           :code $ quote $ defn render-app! ()
             let
                 raw-states $ deref *states
-                states $ decode-map-as
-                  .unwrap-or (&map:get raw-states :states) ({})
-                  Map Tag Dynamic
+                states $ match (&map:get raw-states :states)
+                  (:some s)
+                    match s
+                      (Map m) m
+                      _ $ {}
+                  (:none) ({})
                 store $ deref *store
               render! (mount-target) (comp-container states store) dispatch!
           :examples $ []
@@ -278,82 +281,69 @@
             js-ffi.browser :as browser
             app.client-state :refer $ try-client-message
             respo.ffi.browser :refer $ query-selector
+            recollect.edn-diff :refer $ TwigVal
     'app.client-state $ %{} 'FileEntry
       :defs $ {}
-        'normalize-wire-value $ %{} 'CodeEntry (:doc |)
-          :code $ quote $ defn normalize-wire-value (value)
-            cond
-                struct? value
-                normalize-wire-value $ &struct:to-map value
-              (map? value)
-                filter-map-kv
-                  assert-type value $ Map Dynamic Dynamic
-                  fn (key item)
-                    hint-fn $ Fn Dynamic Dynamic $ -> (MapEntryDecision Dynamic Dynamic)
-                    if (wire-option? item 1) (MapEntryDecision :drop)
-                      MapEntryDecision :keep key $ normalize-wire-value item
-              (list? value) (map value normalize-wire-value)
-              (enum? value)
-                if (wire-option? value 2)
-                  normalize-wire-value $ &enum:nth value 1
-                  , value
-              true value
-          :examples $ []
-          :schema $ quote $ Fn Dynamic (-> Dynamic) (:open :decode)
-          :tests $ [] $ %{} 'TestEntry (:name |recursively-converts-struct-patches)
-            :code $ quote $ let
-                value $ %{} schema/ClientRouter (:name :home)
-                  :data $ %{} util/DateInfo (:year 2026) (:month 9) (:day 29)
-                normalized $ normalize-wire-value value
-              do
-                assert |root-is-map $ map? normalized
-                assert |nested-is-map $ map? $ .unwrap (&map:get normalized :data)
         'try-client-message $ %{} 'CodeEntry (:doc |)
           :code $ quote $ defn try-client-message (base message awaiting-snapshot?)
-            if (enum? message)
-              match (&enum:nth message 0)
-                :patch $ if
-                  = 2 $ &enum:count message
-                  match
-                    try-client-patch base (&enum:nth message 1) awaiting-snapshot?
-                    (:ok snapshot)
-                      Result :ok $ Some snapshot
-                    (:err stage) (Result :err stage)
-                  Result :err :message-envelope
-                :effect/pong $ if
-                  = 1 $ &enum:count message
-                  Result :ok None
-                  Result :err :message-envelope
-                _ $ Result :err :message-envelope
-              Result :err :message-envelope
+            match message
+              (:list items)
+                let
+                    n $ .len items
+                  cond
+                      = n 2
+                      match (&list:nth items 0)
+                        (:tag kind)
+                          if (= kind |patch)
+                            match (&list:nth items 1)
+                              (:list raw-changes)
+                                match (try-client-patch base raw-changes awaiting-snapshot?)
+                                  (:ok snapshot)
+                                    Result :ok $ Some snapshot
+                                  (:err stage) (Result :err stage)
+                              _ $ Result :err :patch-message
+                            Result :err :message-envelope
+                        _ $ Result :err :message-envelope
+                    (= n 1)
+                      match (&list:nth items 0)
+                        (:tag kind)
+                          if (= kind |effect/pong) (Result :ok None) (Result :err :message-envelope)
+                        _ $ Result :err :message-envelope
+                    true $ Result :err :message-envelope
+              _ $ Result :err :message-envelope
           :examples $ []
-          :schema $ quote $ Fn Dynamic Message Bool
+          :schema $ quote $ Fn TwigVal EdnValue Bool
             -> $ Result (Option schema/ClientSnapshot) Tag
-            :generics Message
-            :open :decode
           :tests $ []
             %{} 'TestEntry (:name |rejects-map)
               :code $ quote $ assert= (Result :err :message-envelope)
-                try-client-message ({}) ({}) true
+                try-client-message (TwigVal :nil)
+                  EdnValue :map $ {}
+                  , false
             %{} 'TestEntry (:name |rejects-unknown)
               :code $ quote $ assert= (Result :err :message-envelope)
-                try-client-message ({}) (:: :unknown |private) true
+                try-client-message (TwigVal :nil)
+                  .unwrap $ edn:parse "|[] :unknown"
+                  , false
             %{} 'TestEntry (:name |rejects-extra-pong-payload)
               :code $ quote $ assert= (Result :err :message-envelope)
-                try-client-message ({}) (:: :effect/pong |private) true
+                try-client-message (TwigVal :nil)
+                  .unwrap $ edn:parse "|[] :effect/pong |extra"
+                  , false
             %{} 'TestEntry (:name |rejects-missing-patch)
               :code $ quote $ assert= (Result :err :message-envelope)
-                try-client-message ({}) (:: :patch) true
+                try-client-message (TwigVal :nil)
+                  .unwrap $ edn:parse "|[] :patch"
+                  , false
             %{} 'TestEntry (:name |pong-does-not-replace-snapshot)
               :code $ quote $ assert= (Result :ok None)
-                try-client-message ({}) (:: :effect/pong) true
+                try-client-message (TwigVal :nil)
+                  .unwrap $ edn:parse "|[] :effect/pong"
+                  , true
         'try-client-patch $ %{} 'CodeEntry (:doc |)
-          :code $ quote $ defn try-client-patch (base changes awaiting-snapshot?)
-            match
-              try
-                Result :ok $ decode-changes changes
-                fn (message) (Result :err :patch-message)
-              (:err stage) (Result :err stage)
+          :code $ quote $ defn try-client-patch (base raw-changes awaiting-snapshot?)
+            match (edn->twig-changes raw-changes)
+              (:err _) (Result :err :patch-message)
               (:ok checked)
                 if
                   and awaiting-snapshot? $ not $ match (destruct-list checked)
@@ -363,252 +353,134 @@
                         (:replace _) true
                         _ false
                   Result :err :snapshot-required
-                  match (try-patch-twig base checked)
+                  match (try-patch-twig-val base checked)
                     (:err _) (Result :err :patch-path)
                     (:ok next)
-                      match
-                        try-decode-map-as (normalize-wire-value next) (Map Tag Dynamic)
+                      match (schema/try-decode-client-store next)
                         (:err _) (Result :err :store-shape)
-                        (:ok raw)
-                          match (schema/try-decode-client-store raw)
-                            (:err _) (Result :err :store-shape)
-                            (:ok typed)
-                              Result :ok $ schema/ClientSnapshot :raw next :store typed
+                        (:ok typed)
+                          Result :ok $ schema/ClientSnapshot :raw next :store typed
           :examples $ []
-          :schema $ quote $ Fn Dynamic Changes Bool
+          :schema $ quote $ Fn TwigVal (List EdnValue) Bool
             -> $ Result schema/ClientSnapshot Tag
-            :generics Changes
           :tests $ []
             %{} 'TestEntry (:name |retains-raw-and-decoded-state-across-patches)
               :code $ quote $ let
-                  raw $ {} (:logged-in? false) (:reel-length 0) (:count 1) (:color |#123456)
-                    :router $ {} (:name :home) (:data nil)
-                    :today $ {} (:year 2026) (:month 9) (:day 29)
-                    :session $ {} (:id 9) (:nickname |)
-                      :messages $ {}
-                      :router $ {} $ :name :home
-                      :cursor $ {} (:year 2026) (:month 9) (:day 29)
+                  today $ app.util/DateInfo :year 2026 :month 9 :day 29
+                  r $ schema/ClientRouter :name :home :data $ schema/RouterData :empty
+                  s $ schema/Session :id 9 :nickname | :messages ({}) :router (schema/Router :name :home :data None) :cursor today :user-id None
+                  base-store $ schema/ClientStore :logged-in? false :reel-length 0 :count 1 :color |#123456 :router r :today today :session s :user None :diary None
+                  raw-twig $ schema/client-store->twig-val base-store
+                  ops-of $ fn (changes)
+                    hint-fn $ Fn (List TwigChange)
+                      -> $ List EdnValue
+                    match
+                      .unwrap $ edn:parse $ recollect.edn-diff/format-patch-frame changes
+                      (:list items)
+                        match (&list:nth items 1)
+                          (:list raw-ops) raw-ops
+                          _ $ raise |Expected-ops-list
+                      _ $ raise |Expected-frame-list
                   initial-snapshot $ match
-                    try-client-patch ({})
-                      [] $ :: :replace raw
+                    try-client-patch (TwigVal :nil)
+                      ops-of $ [] $ TwigChange :replace raw-twig
                       , true
                     (:ok snapshot) snapshot
                     (:err _) (raise |Expected-valid-client-snapshot)
                   second $ match
                     try-client-patch (:raw initial-snapshot)
-                      [] $ :: :assoc :count 2
+                      ops-of $ [] $ TwigChange :assoc (TwigKey :tag |count) (TwigVal :number 2)
                       , false
                     (:ok snapshot) snapshot
                     (:err _) (raise |Expected-valid-client-snapshot)
                   third $ match
                     try-client-patch (:raw second)
-                      [] $ :: :update-in ([] :session :nickname) (:: :replace |Ada)
+                      ops-of $ [] $ TwigChange :update (TwigKey :tag |session)
+                        TwigChange :assoc (TwigKey :tag |nickname) (TwigVal :string |Ada)
                       , false
                     (:ok snapshot) snapshot
                     (:err _) (raise |Expected-valid-client-snapshot)
-                assert= 1 $ :count $ :store initial-snapshot
-                assert= 2 $ :count $ :store second
-                assert= |Ada $ :nickname $ :session (:store third)
-                assert= (:store third)
-                  schema/decode-client-store $ decode-map-as
-                    normalize-wire-value $ :raw third
-                    Map Tag Dynamic
-                assert= | $ :nickname $ :session (:store initial-snapshot)
-            %{} 'TestEntry (:name |rejects-non-list)
-              :code $ quote $ let
-                  raw $ {} (:logged-in? false) (:reel-length 0) (:count 1) (:color |#123456)
-                    :router $ {} (:name :home) (:data nil)
-                    :today $ {} (:year 2026) (:month 9) (:day 29)
-                    :session $ {} (:id 9) (:nickname |)
-                      :messages $ {}
-                      :router $ {} $ :name :home
-                      :cursor $ {} (:year 2026) (:month 9) (:day 29)
-                assert= (Result :err :patch-message) (try-client-patch raw nil false)
-                assert= 1 $ :count $ schema/decode-client-store raw
+                do
+                  assert= 1 $ :count $ :store initial-snapshot
+                  assert= 2 $ :count $ :store second
+                  assert= |Ada $ :nickname $ :session (:store third)
+                  assert= (:store third)
+                    schema/decode-client-store $ :raw third
+                  assert= | $ :nickname $ :session (:store initial-snapshot)
             %{} 'TestEntry (:name |rejects-unknown-operation)
               :code $ quote $ let
-                  raw $ {} (:logged-in? false) (:reel-length 0) (:count 1) (:color |#123456)
-                    :router $ {} (:name :home) (:data nil)
-                    :today $ {} (:year 2026) (:month 9) (:day 29)
-                    :session $ {} (:id 9) (:nickname |)
-                      :messages $ {}
-                      :router $ {} $ :name :home
-                      :cursor $ {} (:year 2026) (:month 9) (:day 29)
+                  bad-op $ .unwrap $ edn:parse "|[] :unknown |private"
                 assert= (Result :err :patch-message)
-                  try-client-patch raw
-                    [] $ :: :unknown |private
+                  try-client-patch
+                    TwigVal :map $ []
+                    [] bad-op
                     , false
-                assert= 1 $ :count $ schema/decode-client-store raw
             %{} 'TestEntry (:name |rejects-wrong-arity)
               :code $ quote $ let
-                  raw $ {} (:logged-in? false) (:reel-length 0) (:count 1) (:color |#123456)
-                    :router $ {} (:name :home) (:data nil)
-                    :today $ {} (:year 2026) (:month 9) (:day 29)
-                    :session $ {} (:id 9) (:nickname |)
-                      :messages $ {}
-                      :router $ {} $ :name :home
-                      :cursor $ {} (:year 2026) (:month 9) (:day 29)
+                  bad-op $ .unwrap $ edn:parse "|[] :assoc :count"
                 assert= (Result :err :patch-message)
-                  try-client-patch raw
-                    [] $ :: :assoc :count
+                  try-client-patch
+                    TwigVal :map $ []
+                    [] bad-op
                     , false
-                assert= 1 $ :count $ schema/decode-client-store raw
             %{} 'TestEntry (:name |rejects-missing-path)
               :code $ quote $ let
-                  raw $ {} (:logged-in? false) (:reel-length 0) (:count 1) (:color |#123456)
-                    :router $ {} (:name :home) (:data nil)
-                    :today $ {} (:year 2026) (:month 9) (:day 29)
-                    :session $ {} (:id 9) (:nickname |)
-                      :messages $ {}
-                      :router $ {} $ :name :home
-                      :cursor $ {} (:year 2026) (:month 9) (:day 29)
+                  op $ .unwrap $ edn:parse "|[] :update :missing $ [] :replace |private"
                 assert= (Result :err :patch-path)
-                  try-client-patch raw
-                    [] $ :: :update-in ([] :missing :child) (:: :replace |private)
+                  try-client-patch
+                    TwigVal :map $ []
+                    [] op
                     , false
-                assert= 1 $ :count $ schema/decode-client-store raw
             %{} 'TestEntry (:name |rejects-wrong-container)
               :code $ quote $ let
-                  raw $ {} (:logged-in? false) (:reel-length 0) (:count 1) (:color |#123456)
-                    :router $ {} (:name :home) (:data nil)
-                    :today $ {} (:year 2026) (:month 9) (:day 29)
-                    :session $ {} (:id 9) (:nickname |)
-                      :messages $ {}
-                      :router $ {} $ :name :home
-                      :cursor $ {} (:year 2026) (:month 9) (:day 29)
+                  base $ TwigVal :map $ []
+                    schema/twig-tag-entry |count $ TwigVal :number 1
+                  op $ .unwrap $ edn:parse "|[] :update :count $ [] :assoc :child 1"
                 assert= (Result :err :patch-path)
-                  try-client-patch raw
-                    [] $ :: :update-in ([] :count :child) (:: :replace |private)
-                    , false
-                assert= 1 $ :count $ schema/decode-client-store raw
+                  try-client-patch base ([] op) false
             %{} 'TestEntry (:name |rejects-deep-field-type)
               :code $ quote $ let
-                  raw $ {} (:logged-in? false) (:reel-length 0) (:count 1) (:color |#123456)
-                    :router $ {} (:name :home) (:data nil)
-                    :today $ {} (:year 2026) (:month 9) (:day 29)
-                    :session $ {} (:id 9) (:nickname |)
-                      :messages $ {}
-                      :router $ {} $ :name :home
-                      :cursor $ {} (:year 2026) (:month 9) (:day 29)
+                  today $ app.util/DateInfo :year 2026 :month 9 :day 29
+                  r $ schema/ClientRouter :name :home :data $ schema/RouterData :empty
+                  s $ schema/Session :id 9 :nickname | :messages ({}) :router (schema/Router :name :home :data None) :cursor today :user-id None
+                  base-store $ schema/ClientStore :logged-in? false :reel-length 0 :count 1 :color |#123456 :router r :today today :session s :user None :diary None
+                  raw-twig $ schema/client-store->twig-val base-store
+                  bad-op $ .unwrap $ edn:parse "|[] :update :session $ [] :assoc :nickname 42"
                 assert= (Result :err :store-shape)
-                  try-client-patch raw
-                    [] $ :: :update-in ([] :session :nickname) (:: :replace 7)
-                    , false
-                assert= 1 $ :count $ schema/decode-client-store raw
+                  try-client-patch raw-twig ([] bad-op) false
             %{} 'TestEntry (:name |rejects-incremental-during-resync)
               :code $ quote $ let
-                  raw $ {} (:logged-in? false) (:reel-length 0) (:count 1) (:color |#123456)
-                    :router $ {} (:name :home) (:data nil)
-                    :today $ {} (:year 2026) (:month 9) (:day 29)
-                    :session $ {} (:id 9) (:nickname |)
-                      :messages $ {}
-                      :router $ {} $ :name :home
-                      :cursor $ {} (:year 2026) (:month 9) (:day 29)
+                  op $ .unwrap $ edn:parse "|[] :assoc :count 2"
                 assert= (Result :err :snapshot-required)
-                  try-client-patch raw
-                    [] $ :: :assoc :count 2
+                  try-client-patch
+                    TwigVal :map $ []
+                    [] op
                     , true
-                assert= 1 $ :count $ schema/decode-client-store raw
             %{} 'TestEntry (:name |rejects-empty-initial-batch)
-              :code $ quote $ let
-                  raw $ {} (:logged-in? false) (:reel-length 0) (:count 1) (:color |#123456)
-                    :router $ {} (:name :home) (:data nil)
-                    :today $ {} (:year 2026) (:month 9) (:day 29)
-                    :session $ {} (:id 9) (:nickname |)
-                      :messages $ {}
-                      :router $ {} $ :name :home
-                      :cursor $ {} (:year 2026) (:month 9) (:day 29)
-                assert= (Result :err :snapshot-required)
-                  try-client-patch raw ([]) true
-                assert= 1 $ :count $ schema/decode-client-store raw
-            %{} 'TestEntry (:name |rejects-partial-batch-atomically)
-              :code $ quote $ let
-                  raw $ {} (:logged-in? false) (:reel-length 0) (:count 1) (:color |#123456)
-                    :router $ {} (:name :home) (:data nil)
-                    :today $ {} (:year 2026) (:month 9) (:day 29)
-                    :session $ {} (:id 9) (:nickname |)
-                      :messages $ {}
-                      :router $ {} $ :name :home
-                      :cursor $ {} (:year 2026) (:month 9) (:day 29)
-                assert= (Result :err :patch-path)
-                  try-client-patch raw
-                    [] (:: :assoc :count 2)
-                      :: :update :missing $ :: :replace |private
-                    , false
-                assert= 1 $ :count $ schema/decode-client-store raw
-            %{} 'TestEntry (:name |rejects-invalid-index--1)
-              :code $ quote $ let
-                  raw $ {} (:logged-in? false) (:reel-length 0) (:count 1) (:color |#123456)
-                    :router $ {} (:name :home) (:data nil)
-                    :today $ {} (:year 2026) (:month 9) (:day 29)
-                    :session $ {} (:id 9) (:nickname |)
-                      :messages $ {}
-                      :router $ {} $ :name :home
-                      :cursor $ {} (:year 2026) (:month 9) (:day 29)
-                  base $ assoc raw :probe $ [] 1 2
-                assert= (Result :err :patch-path)
-                  try-client-patch base
-                    [] $ :: :update-in ([] :probe -1) (:: :replace 3)
-                    , false
-            %{} 'TestEntry (:name |rejects-invalid-index-1.5)
-              :code $ quote $ let
-                  raw $ {} (:logged-in? false) (:reel-length 0) (:count 1) (:color |#123456)
-                    :router $ {} (:name :home) (:data nil)
-                    :today $ {} (:year 2026) (:month 9) (:day 29)
-                    :session $ {} (:id 9) (:nickname |)
-                      :messages $ {}
-                      :router $ {} $ :name :home
-                      :cursor $ {} (:year 2026) (:month 9) (:day 29)
-                  base $ assoc raw :probe $ [] 1 2
-                assert= (Result :err :patch-path)
-                  try-client-patch base
-                    [] $ :: :update-in ([] :probe 1.5) (:: :replace 3)
-                    , false
-            %{} 'TestEntry (:name |rejects-invalid-index-99)
-              :code $ quote $ let
-                  raw $ {} (:logged-in? false) (:reel-length 0) (:count 1) (:color |#123456)
-                    :router $ {} (:name :home) (:data nil)
-                    :today $ {} (:year 2026) (:month 9) (:day 29)
-                    :session $ {} (:id 9) (:nickname |)
-                      :messages $ {}
-                      :router $ {} $ :name :home
-                      :cursor $ {} (:year 2026) (:month 9) (:day 29)
-                  base $ assoc raw :probe $ [] 1 2
-                assert= (Result :err :patch-path)
-                  try-client-patch base
-                    [] $ :: :update-in ([] :probe 99) (:: :replace 3)
-                    , false
-        'wire-option? $ %{} 'CodeEntry
-          :doc "|Recognize an Option variant after it crossed the websocket: the printed enum loses its nominal Option declaration, so match `:none` (size 1) or `:some value` (size 2) by tag."
-          :code $ quote $ defn wire-option? (value size)
-            if (enum? value)
-              and
-                = size $ &enum:count value
-                &= (&enum:nth value 0)
-                  if (= size 1) :none :some
-              , false
-          :examples $ []
-          :schema $ quote $ Fn Input Number (-> Bool) (:generics Input) (:open :decode)
+              :code $ quote $ assert= (Result :err :snapshot-required)
+                try-client-patch (TwigVal :nil) ([]) true
       :ns $ %{} 'NsEntry (:doc |)
         :code $ quote $ ns app.client-state
           :require (app.schema :as schema)
-            recollect.patch :refer $ try-patch-twig
-            recollect.schema :refer $ decode-changes
-            app.util :as util
+            recollect.edn-diff :refer $ TwigVal TwigEntry TwigKey TwigChange edn->twig-changes try-patch-twig-val
     'app.comp.container $ %{} 'FileEntry
       :defs $ {}
         'checked-child-states $ %{} 'CodeEntry
           :doc "|在组件入口校验子状态 Map 的 Tag 键；cursor 与 data 保持异构，不改变框架的混合 cursor 合同。"
           :code $ quote $ defn checked-child-states (states key)
-            decode-map-as (>> states key) (Map Tag Dynamic)
+            let
+                child $ >> states key
+              &map:fold-kv child child $ fn (acc k _)
+                hint-fn $ Fn respo.schema/States respo.schema/StateValue respo.schema/StateValue $ -> respo.schema/States
+                match k
+                  (Tag _) acc
+                  _ $ raise |Expected-tag-state-key
           :examples $ []
-          :schema $ quote $ Fn (Map Tag Dynamic) Tag
-            -> $ Map Tag Dynamic
-            :features :js-ffi
+          :schema $ quote $ Fn StateInput Tag (-> respo.schema/States) (:generics StateInput) (:features :js-ffi)
           :tests $ []
             %{} 'TestEntry (:name |preserves-data-and-mixed-cursor)
               :code $ quote $ let
-                  data $ app.comp.diary/DiaryEditorState :text |draft
+                  data $ app.schema/DiaryEditorState :text |draft
                   root $ {}
                     :cursor $ [] :panel |item 7
                     :diary $ {} $ :data data
@@ -635,51 +507,69 @@
           :code $ quote $ defcomp comp-container (states store)
             decorate-defcomp
               extract-effects-list :comp-container $ match store
-                (:initial) (comp-offline :initial)
-                (:offline _) (comp-offline :offline)
+                (:initial)
+                  assert-type (comp-offline :initial) respo.schema/ChildNode
+                (:offline _)
+                  assert-type (comp-offline :offline) respo.schema/ChildNode
                 (:online store-map)
                   let
                       store-typed $ :store store-map
                       session $ :session store-typed
                       router $ :router store-typed
-                      router-data $ match
-                        nil->option $ :data router
-                        (:none) ({})
-                        (:some value)
-                          if (&= value false) ({}) value
+                      router-data $ :data router
                       diary $ .unwrap-or (:diary store-typed) schema/diary
                       user $ .unwrap-or (:user store-typed)
                         schema/ClientUser :name | :id | :nickname | :avatar None
-                    div
-                      {} $ :class-name $ str-spaced css/preset css/global css/fullscreen css/row
-                      comp-navigation (:logged-in? store-typed) (:count store-typed)
-                      if (:logged-in? store-typed)
-                        case (:name router)
-                          :home $ comp-month (:today store-typed) (:cursor session) diary $ decode-map-as router-data
-                            Map String $ Map Tag String
-                          :data $ comp-data-gather $ decode-map-as router-data (Map String Dynamic)
-                          :diary $ comp-diary (checked-child-states states :diary) (:cursor session) diary
-                          :profile $ comp-profile user $ decode-map-as router-data (Map Number String)
-                          <> $ str router
-                        comp-login states
-                      comp-status-color $ :color store-typed
-                      respo.core/show dev? $ comp-inspect |Store store-typed $ {} (:bottom 0) (:left 0) (:max-width |100%)
-                      comp-messages
-                        to-respo-messages $ :messages session
-                        {}
-                        fn (info d!)
-                          hint-fn $ Fn (Map Tag Dynamic)
-                            Fn schema/ClientOp $ -> Unit
-                            -> Unit
-                          match
-                            get (:messages session) (message-id-of info)
-                            (:some message)
-                              d! $ app.schema/ClientOp :session/remove-message message
-                            (:none) &unit
-                      respo.core/show dev? $ comp-reel (:reel-length store-typed) ({})
+                      main-view $ if (:logged-in? store-typed)
+                        match (:name router)
+                          :home $ let
+                              overview $ match router-data
+                                (:overview m) m
+                                _ $ {}
+                            assert-type
+                              comp-month (:today store-typed) (:cursor session) diary overview
+                              , respo.schema/ChildNode
+                          :data $ let
+                              personal $ match router-data
+                                (:personal-data m) m
+                                _ $ {}
+                            assert-type (comp-data-gather personal) respo.schema/ChildNode
+                          :diary $ assert-type
+                            comp-diary (checked-child-states states :diary) (:cursor session) diary
+                            , respo.schema/ChildNode
+                          :profile $ let
+                              members $ match router-data
+                                (:members m) m
+                                _ $ {}
+                            assert-type (comp-profile user members) respo.schema/ChildNode
+                          _ $ assert-type
+                            <> $ str router
+                            , respo.schema/ChildNode
+                        assert-type (comp-login states) respo.schema/ChildNode
+                    assert-type
+                      div
+                        {} $ :class-name $ str-spaced css/preset css/global css/fullscreen css/row
+                        comp-navigation (:logged-in? store-typed) (:count store-typed)
+                        , main-view
+                          comp-status-color $ :color store-typed
+                          respo.core/show dev? $ comp-inspect |Store store-typed $ {} (:bottom 0) (:left 0) (:max-width |100%)
+                          comp-messages
+                            to-respo-messages $ :messages session
+                            {}
+                            fn (info d!)
+                              hint-fn $ Fn (Map Tag respo-message.schema/MessageField)
+                                Fn schema/ClientOp $ -> Unit
+                                -> Unit
+                              match
+                                get (:messages session) (message-id-of info)
+                                (:some message)
+                                  d! $ app.schema/ClientOp :session/remove-message message
+                                (:none) &unit
+                          respo.core/show dev? $ comp-reel (:reel-length store-typed) ({})
+                      , respo.schema/ChildNode
               , |comp-container
           :examples $ []
-          :schema $ quote $ Fn (Map Tag Dynamic) app.client/StorePayload (-> respo.schema/Component) (:features :io :js-ffi :state)
+          :schema $ quote $ Fn respo.schema/States app.client/StorePayload (-> respo.schema/Component) (:features :io :js-ffi :state)
         'comp-offline $ %{} 'CodeEntry (:doc |)
           :code $ quote $ defcomp comp-offline (state)
             div
@@ -787,7 +677,9 @@
                     hint-fn $ Fn respo.schema/RespoEvent
                       Fn app.schema/ClientOp $ -> Unit
                       -> Unit
-                    copy! $ format-cirru-edn $ &map:to-list diaries
+                    let
+                        copy-text! $ js-cast copy! $ Fn String (-> Unit) (:features :js-ffi)
+                      copy-text! $ format-cirru-edn $ &map:to-list diaries
                     , &unit
           :examples $ []
           :schema $ quote $ Fn (Map String V) (-> respo.schema/Component) (:generics V) (:features :js-ffi)
@@ -803,17 +695,13 @@
             |copy-to-clipboard :default copy!
     'app.comp.diary $ %{} 'FileEntry
       :defs $ {}
-        'DiaryEditorState $ %{} 'CodeEntry (:doc |)
-          :code $ quote $ defstruct DiaryEditorState (:text String)
-          :examples $ []
-          :schema $ quote StructDef
         'as-diary-editor-state $ %{} 'CodeEntry (:doc "|按 Struct 来源校验日记编辑组件状态。")
           :code $ quote $ defn as-diary-editor-state (value)
-            if (struct? value)
-              if (&struct:matches? value DiaryEditorState) value $ raise "|expected DiaryEditorState in component states"
-              raise "|expected DiaryEditorState in component states"
+            match (try-decode-map-as value schema/DiaryEditorState)
+              (:ok state) state
+              (:err _) (raise "|expected DiaryEditorState in component states")
           :examples $ []
-          :schema $ quote $ Fn Input (-> DiaryEditorState) (:generics Input) (:open :decode)
+          :schema $ quote $ Fn Input (-> schema/DiaryEditorState) (:generics Input) (:open :decode)
         'comp-diary $ %{} 'CodeEntry (:doc |)
           :code $ quote $ defcomp comp-diary (states date-info diary)
             let
@@ -821,12 +709,12 @@
                 cursor $ decode-map-as
                   .unwrap-or (&map:get states :cursor) ([])
                   List app.schema/ClientStateKey
-                initial-state $ DiaryEditorState :text $ :text diary
-                state $ as-diary-editor-state $ match (&map:get states :data)
+                initial-state $ schema/DiaryEditorState :text $ :text diary
+                state $ match (&map:get states :data)
                   (:some original-state)
-                    match (nil->option original-state)
-                      (:none) initial-state
-                      (:some value) value
+                    match (try-decode-map-as original-state schema/DiaryEditorState)
+                      (:ok typed) typed
+                      (:err _) initial-state
                   (:none) initial-state
               div
                 {}
@@ -876,7 +764,7 @@
                             when
                               not $ blank? $ :text state
                               d! $ app.schema/ClientOp :diary/add-one $ app.schema/Diary :food (:food diary) :sleep (:sleep diary) :mood (:mood diary) :place (:place diary) :highlight (:highlight diary) :met (:met diary) :exercise (:exercise diary) :pains (:pains diary) :text (:text state) :date (Some date) :time (:time diary)
-                              d! $ app.schema/ClientOp :states cursor nil
+                              d! $ app.schema/ClientOp :states cursor None
                               let
                                   lost-copy |diary-lost-copy
                                 js/localStorage.setItem lost-copy $ :text state
@@ -891,7 +779,7 @@
                               hint-fn $ Fn respo.schema/RespoEvent
                                 Fn schema/ClientOp $ -> Unit
                                 -> Unit
-                              d! $ app.schema/ClientOp :states cursor nil
+                              d! $ app.schema/ClientOp :states cursor None
                           <> |Reset
                   textarea $ {}
                     :value $ :text state
@@ -905,7 +793,7 @@
                       d! $ app.schema/ClientOp :states cursor $ assoc state :text
                         decode-map-as (:value e) 'String
           :examples $ []
-          :schema $ quote $ Fn (Map Tag V) app.util/DateInfo schema/Diary (-> respo.schema/Component) (:generics V) (:features :io :js-ffi :state)
+          :schema $ quote $ Fn respo.schema/States app.util/DateInfo schema/Diary (-> respo.schema/Component) (:features :io :js-ffi :state)
           :tags $ #{} :js-ffi
         'comp-guide $ %{} 'CodeEntry (:doc |)
           :code $ quote $ defcomp comp-guide (text)
@@ -1053,7 +941,7 @@
                         d! $ app.schema/ClientOp :diary/change $ app.schema/DiaryChange :field :pains :date date :data data
                   .render plugin
           :examples $ []
-          :schema $ quote $ Fn (Map Tag V) schema/Diary String (-> respo.schema/Component) (:generics V) (:features :io :state)
+          :schema $ quote $ Fn respo.schema/States schema/Diary String (-> respo.schema/Component) (:features :io :state)
         'css-guide $ %{} 'CodeEntry (:doc |)
           :code $ quote $ defstyle css-guide
             {} $ |$0 $ {}
@@ -1074,7 +962,9 @@
               {}
                 :style $ {} (:margin-left 24) (:cursor :pointer)
                 :on-click on-click
-              if (blank? x) (comp-empty) (<> x)
+              if (blank? x)
+                assert-type (comp-empty) respo.schema/ChildNode
+                assert-type (<> x) respo.schema/ChildNode
           :examples $ []
           :schema $ quote $ Fn String
             Fn respo.schema/RespoEvent
@@ -1122,24 +1012,22 @@
             respo.core :refer $ defcomp <> list-> span div a
     'app.comp.login $ %{} 'FileEntry
       :defs $ {}
-        'LoginState $ %{} 'CodeEntry (:doc |)
-          :code $ quote $ defstruct LoginState (:username String) (:password String)
-          :examples $ []
-          :schema $ quote StructDef
         'as-login-state $ %{} 'CodeEntry (:doc "|按 Struct 来源校验登录组件状态。")
           :code $ quote $ defn as-login-state (value)
-            if (struct? value)
-              if (&struct:matches? value LoginState) value $ raise "|expected LoginState in component states"
-              raise "|expected LoginState in component states"
+            match (try-decode-map-as value schema/LoginState)
+              (:ok state) state
+              (:err _) (raise "|expected LoginState in component states")
           :examples $ []
-          :schema $ quote $ Fn Input (-> LoginState) (:generics Input) (:open :decode)
+          :schema $ quote $ Fn Input (-> schema/LoginState) (:generics Input) (:open :decode)
         'comp-login $ %{} 'CodeEntry (:doc |)
           :code $ quote $ defcomp comp-login (states)
             let
                 cursor $ decode-map-as
                   .unwrap-or (&map:get states :cursor) ([])
                   List app.schema/ClientStateKey
-                state $ as-login-state $ .unwrap-or (&map:get states :data) initial-state
+                state $ match (&map:get states :data)
+                  (:some value) (as-login-state value)
+                  (:none) initial-state
               div
                 {} $ :class-name $ str-spaced css/flex css/center
                 div
@@ -1176,16 +1064,16 @@
                     span $ {} (:inner-text "|Log in") (:class-name css/link)
                       :on-click $ on-submit (:username state) (:password state) false
           :examples $ []
-          :schema $ quote $ Fn (Map Tag Dynamic) (-> respo.schema/Component)
+          :schema $ quote $ Fn respo.schema/States (-> respo.schema/Component)
         'initial-state $ %{} 'CodeEntry (:doc |)
-          :code $ quote $ def initial-state (LoginState :username | :password |)
+          :code $ quote $ def initial-state (schema/LoginState :username | :password |)
           :examples $ []
-          :schema $ quote LoginState
+          :schema $ quote schema/LoginState
           :tests $ [] $ %{} 'TestEntry (:name |keeps-nominal-empty-credentials)
-            :code $ quote $ do (assert-type initial-state LoginState)
+            :code $ quote $ do (assert-type initial-state schema/LoginState)
               assert= | $ :username initial-state
               assert= | $ :password initial-state
-              assert= initial-state $ LoginState :username | :password |
+              assert= initial-state $ schema/LoginState :username | :password |
             :tags $ #{} :component-state :unit
         'on-submit $ %{} 'CodeEntry (:doc |)
           :code $ quote $ defn on-submit (username password signup?)
@@ -1768,13 +1656,45 @@
                 assert= 1 @calls
         'parse-holidays $ %{} 'CodeEntry (:doc |)
           :code $ quote $ defn parse-holidays (text)
-            match (try-parse-cirru-edn text)
-              (:ok raw)
-                match
-                  try-decode-map-as raw $ List app.comp.month/HolidayEntry
-                  (:ok data) data
-                  (:err message)
-                    raise $ str-spaced |failed |to |decode |holiday |data: message
+            match (edn:parse text)
+              (:ok edn-val)
+                match edn-val
+                  (:list items)
+                    map items $ fn (item)
+                      hint-fn $ Fn EdnValue $ -> HolidayEntry
+                      match item
+                        (:map m)
+                          let
+                              days $ match
+                                &map:get m $ EdnValue :tag |days
+                                (:some dv)
+                                  match dv
+                                    (:set ds)
+                                      foldl (.to-list ds) (#{})
+                                        fn (acc d)
+                                          hint-fn $ Fn (Set String) EdnValue $ -> (Set String)
+                                          match d
+                                            (:string s) (include acc s)
+                                            _ $ raise "|failed to decode holiday data: expected string day"
+                                    _ $ raise "|failed to decode holiday data: expected set for :days"
+                                (:none) (raise "|failed to decode holiday data: missing :days")
+                              name $ match
+                                &map:get m $ EdnValue :tag |name
+                                (:some nv)
+                                  match nv
+                                    (:string s) s
+                                    _ $ raise "|failed to decode holiday data: expected string for :name"
+                                (:none) (raise "|failed to decode holiday data: missing :name")
+                              kind $ match
+                                &map:get m $ EdnValue :tag |type
+                                (:some tv)
+                                  match tv
+                                    (:tag t) (to-tag t)
+                                    _ $ raise "|failed to decode holiday data: expected tag for :type"
+                                (:none) (raise "|failed to decode holiday data: missing :type")
+                            HolidayEntry :days days :name name :type kind
+                        _ $ raise "|failed to decode holiday data: expected map"
+                  _ $ raise "|failed to decode holiday data: expected list"
               (:err message)
                 raise $ str-spaced |failed |to |parse |holiday |data: message
           :examples $ []
@@ -2058,7 +1978,7 @@
       :defs $ {}
         'ClientOp $ %{} 'CodeEntry (:doc |)
           :code $ quote $ defenum ClientOp
-            :states (List app.schema/ClientStateKey) Dynamic
+            :states (List app.schema/ClientStateKey) app.schema/LocalStateValue
             :session/connect
             :session/disconnect
             :session/remove-message app.schema/Message
@@ -2081,11 +2001,11 @@
           :examples $ []
           :schema $ quote EnumDef
         'ClientRouter $ %{} 'CodeEntry (:doc |)
-          :code $ quote $ defstruct ClientRouter (:name Tag) (:data Dynamic)
+          :code $ quote $ defstruct ClientRouter (:name Tag) (:data app.schema/RouterData)
           :examples $ []
           :schema $ quote StructDef
         'ClientSnapshot $ %{} 'CodeEntry (:doc |)
-          :code $ quote $ defstruct ClientSnapshot (:raw Dynamic) (:store app.schema/ClientStore)
+          :code $ quote $ defstruct ClientSnapshot (:raw recollect.edn-diff/TwigVal) (:store app.schema/ClientStore)
           :examples $ []
           :schema $ quote StructDef
         'ClientStateKey $ %{} 'CodeEntry (:doc |)
@@ -2131,6 +2051,18 @@
           :code $ quote $ defstruct DiaryChange (:field Tag) (:date String) (:data String)
           :examples $ []
           :schema $ quote StructDef
+        'DiaryEditorState $ %{} 'CodeEntry (:doc |)
+          :code $ quote $ defstruct DiaryEditorState (:text String)
+          :examples $ []
+          :schema $ quote StructDef
+        'LocalStateValue $ %{} 'CodeEntry (:doc |)
+          :code $ quote $ defunion LocalStateValue Bool Number String Tag (Option app.schema/LocalStateValue) (List app.schema/LocalStateValue) (Map app.schema/ClientStateKey app.schema/LocalStateValue) app.schema/DiaryEditorState app.schema/LoginState
+          :examples $ []
+          :schema $ quote UnionDef
+        'LoginState $ %{} 'CodeEntry (:doc |)
+          :code $ quote $ defstruct LoginState (:username String) (:password String)
+          :examples $ []
+          :schema $ quote StructDef
         'Message $ %{} 'CodeEntry (:doc |)
           :code $ quote $ defstruct Message (:id String) (:text String)
           :examples $ []
@@ -2162,11 +2094,26 @@
             :time $ Option Number
           :examples $ []
           :schema $ quote StructDef
+        'PersonalField $ %{} 'CodeEntry (:doc |)
+          :code $ quote $ defunion PersonalField String (Option PersonalScalar)
+          :examples $ []
+          :schema $ quote UnionDef
+        'PersonalScalar $ %{} 'CodeEntry (:doc |)
+          :code $ quote $ defunion PersonalScalar String Number
+          :examples $ []
+          :schema $ quote UnionDef
         'Router $ %{} 'CodeEntry (:doc |)
           :code $ quote $ defstruct Router (:name Tag)
             :data $ Option $ Map Tag String
           :examples $ []
           :schema $ quote StructDef
+        'RouterData $ %{} 'CodeEntry (:doc |)
+          :code $ quote $ defenum RouterData (:empty)
+            :overview $ Map String $ Map Tag String
+            :members $ Map Number String
+            :personal-data $ Map String $ Map Tag PersonalField
+          :examples $ []
+          :schema $ quote EnumDef
         'Session $ %{} 'CodeEntry (:doc |)
           :code $ quote $ defstruct Session (:id Number) (:nickname String) (:router app.schema/Router)
             :messages $ Map String app.schema/Message
@@ -2180,11 +2127,53 @@
             :avatar $ Option String
           :examples $ []
           :schema $ quote StructDef
+        'client-router->twig-val $ %{} 'CodeEntry (:doc |)
+          :code $ quote $ defn client-router->twig-val (r)
+            TwigVal :map $ []
+              twig-tag-entry |name $ TwigVal :tag $ to-string (:name r)
+              twig-tag-entry |data $ router-data->twig-val $ :data r
+          :examples $ []
+          :schema $ quote $ Fn ClientRouter (-> TwigVal)
+        'client-store->twig-val $ %{} 'CodeEntry (:doc |)
+          :code $ quote $ defn client-store->twig-val (store)
+            TwigVal :map $ []
+              twig-tag-entry |logged-in? $ TwigVal :bool $ :logged-in? store
+              twig-tag-entry |session $ session->twig-val $ :session store
+              twig-tag-entry |reel-length $ TwigVal :number $ :reel-length store
+              twig-tag-entry |router $ client-router->twig-val $ :router store
+              twig-tag-entry |today $ date-info->twig-val $ :today store
+              twig-tag-entry |count $ TwigVal :number $ :count store
+              twig-tag-entry |color $ TwigVal :string $ :color store
+              twig-tag-entry |user $ match (:user store)
+                (:none) (TwigVal :nil)
+                (:some u) (client-user->twig-val u)
+              twig-tag-entry |diary $ match (:diary store)
+                (:none) (TwigVal :nil)
+                (:some d) (diary->twig-val d)
+          :examples $ []
+          :schema $ quote $ Fn ClientStore (-> TwigVal)
+        'client-user->twig-val $ %{} 'CodeEntry (:doc |)
+          :code $ quote $ defn client-user->twig-val (u)
+            TwigVal :map $ []
+              twig-tag-entry |name $ TwigVal :string $ :name u
+              twig-tag-entry |id $ TwigVal :string $ :id u
+              twig-tag-entry |nickname $ TwigVal :string $ :nickname u
+              twig-tag-entry |avatar $ twig-opt-str $ :avatar u
+          :examples $ []
+          :schema $ quote $ Fn ClientUser (-> TwigVal)
         'database $ %{} 'CodeEntry (:doc |)
           :code $ quote $ def database
             Database :sessions ({}) :users ({}) :today $ app.util/DateInfo :year 2018 :month 6 :day 18
           :examples $ []
           :schema $ quote Database
+        'date-info->twig-val $ %{} 'CodeEntry (:doc |)
+          :code $ quote $ defn date-info->twig-val (d)
+            TwigVal :map $ []
+              twig-tag-entry |year $ TwigVal :number $ :year d
+              twig-tag-entry |month $ TwigVal :number $ :month d
+              twig-tag-entry |day $ TwigVal :number $ :day d
+          :examples $ []
+          :schema $ quote $ Fn app.util/DateInfo (-> TwigVal)
         'decode-client-dispatch-op $ %{} 'CodeEntry (:doc |)
           :code $ quote $ defn decode-client-dispatch-op (op)
             if (enum? op)
@@ -2195,44 +2184,52 @@
                       if (list? cursor)
                         ClientOp :states
                           decode-map-as cursor $ List app.schema/ClientStateKey
-                          , data
+                          decode-map-as data app.schema/LocalStateValue
                         raise |Invalid-local-state-cursor
                     _ $ raise |Expected-nominal-client-operation
                 (:some definition)
                   if (identical? definition ClientOp)
                     match op
                       (:session/remove-message payload)
-                        if (struct? payload)
-                          if (&struct:matches? payload Message) (ClientOp :session/remove-message payload) (raise |Invalid-client-operation-payload)
-                          raise |Expected-client-operation-struct
+                        if (map? payload) (raise |Expected-client-operation-struct)
+                          match (try-decode-map-as payload Message)
+                            (:ok typed) (ClientOp :session/remove-message typed)
+                            (:err _) (raise |Invalid-client-operation-payload)
                       (:session/set-cursor payload)
-                        if (struct? payload)
-                          if (&struct:matches? payload app.util/DateInfo) (ClientOp :session/set-cursor payload) (raise |Invalid-client-operation-payload)
-                          raise |Expected-client-operation-struct
+                        if (map? payload) (raise |Expected-client-operation-struct)
+                          match (try-decode-map-as payload app.util/DateInfo)
+                            (:ok typed) (ClientOp :session/set-cursor typed)
+                            (:err _) (raise |Invalid-client-operation-payload)
                       (:session/merge-cursor payload)
-                        if (struct? payload)
-                          if (&struct:matches? payload CursorPatch) (ClientOp :session/merge-cursor payload) (raise |Invalid-client-operation-payload)
-                          raise |Expected-client-operation-struct
+                        if (map? payload) (raise |Expected-client-operation-struct)
+                          match (try-decode-map-as payload CursorPatch)
+                            (:ok typed) (ClientOp :session/merge-cursor typed)
+                            (:err _) (raise |Invalid-client-operation-payload)
                       (:router/change payload)
-                        if (struct? payload)
-                          if (&struct:matches? payload Router) (ClientOp :router/change payload) (raise |Invalid-client-operation-payload)
-                          raise |Expected-client-operation-struct
+                        if (map? payload) (raise |Expected-client-operation-struct)
+                          match (try-decode-map-as payload Router)
+                            (:ok typed) (ClientOp :router/change typed)
+                            (:err _) (raise |Invalid-client-operation-payload)
                       (:diary/add-one payload)
-                        if (struct? payload)
-                          if (&struct:matches? payload Diary) (ClientOp :diary/add-one payload) (raise |Invalid-client-operation-payload)
-                          raise |Expected-client-operation-struct
+                        if (map? payload) (raise |Expected-client-operation-struct)
+                          match (try-decode-map-as payload Diary)
+                            (:ok typed) (ClientOp :diary/add-one typed)
+                            (:err _) (raise |Invalid-client-operation-payload)
                       (:diary/change payload)
-                        if (struct? payload)
-                          if (&struct:matches? payload DiaryChange) (ClientOp :diary/change payload) (raise |Invalid-client-operation-payload)
-                          raise |Expected-client-operation-struct
+                        if (map? payload) (raise |Expected-client-operation-struct)
+                          match (try-decode-map-as payload DiaryChange)
+                            (:ok typed) (ClientOp :diary/change typed)
+                            (:err _) (raise |Invalid-client-operation-payload)
                       (:diary/copy-yesterday payload)
-                        if (struct? payload)
-                          if (&struct:matches? payload CopyYesterday) (ClientOp :diary/copy-yesterday payload) (raise |Invalid-client-operation-payload)
-                          raise |Expected-client-operation-struct
+                        if (map? payload) (raise |Expected-client-operation-struct)
+                          match (try-decode-map-as payload CopyYesterday)
+                            (:ok typed) (ClientOp :diary/copy-yesterday typed)
+                            (:err _) (raise |Invalid-client-operation-payload)
                       (:today payload)
-                        if (struct? payload)
-                          if (&struct:matches? payload app.util/DateInfo) (ClientOp :today payload) (raise |Invalid-client-operation-payload)
-                          raise |Expected-client-operation-struct
+                        if (map? payload) (raise |Expected-client-operation-struct)
+                          match (try-decode-map-as payload app.util/DateInfo)
+                            (:ok typed) (ClientOp :today typed)
+                            (:err _) (raise |Invalid-client-operation-payload)
                       _ $ decode-map-as op 'app.schema/ClientOp
                     raise |Expected-nominal-client-operation
               raise |Expected-client-operation
@@ -2282,28 +2279,52 @@
                     assert= true $ identical? ClientOp $ .unwrap (enum-definition decoded)
                     assert= op decoded
         'decode-client-store $ %{} 'CodeEntry (:doc |)
-          :code $ quote $ defn decode-client-store (raw) (decode-map-as raw app.schema/ClientStore)
+          :code $ quote $ defn decode-client-store (raw)
+            match (try-decode-client-store raw)
+              (:ok store) store
+              (:err reason) (raise reason)
           :examples $ []
-          :schema $ quote $ Fn (Map Tag Dynamic) (-> ClientStore)
-          :tests $ [] $ %{} 'TestEntry (:name |decodes-plain-wire-maps)
+          :schema $ quote $ Fn TwigVal (-> ClientStore)
+          :tests $ [] $ %{} 'TestEntry (:name |decodes-twig-val-store)
             :code $ quote $ let
-                raw $ {} (:logged-in? false) (:reel-length 0) (:count 1) (:color |#123456)
-                  :router $ {} (:name :home) (:data nil)
-                  :today $ {} (:year 2026) (:month 9) (:day 29)
-                  :session $ {} (:id 9) (:nickname |)
-                    :messages $ {}
-                    :router $ {} $ :name :home
-                    :cursor $ {} (:year 2026) (:month 9) (:day 29)
+                today $ app.util/DateInfo :year 2026 :month 9 :day 29
+                r $ ClientRouter :name :home :data $ RouterData :empty
+                s $ Session :id 9 :nickname | :messages ({}) :router (Router :name :home :data None) :cursor today :user-id None
+                expected $ ClientStore :logged-in? false :reel-length 0 :count 1 :color |#123456 :router r :today today :session s :user None :diary None
+                raw $ client-store->twig-val expected
                 decoded $ decode-client-store raw
-              do
-                assert |client-store-decoded $ struct? decoded
-                assert |session-decoded $ struct? $ :session decoded
+              do (assert= expected decoded)
                 assert= 9 $ :id $ :session decoded
         'diary $ %{} 'CodeEntry (:doc |)
           :code $ quote $ def diary
             Diary :date None :food | :sleep | :mood | :place | :highlight | :met | :exercise | :pains | :text | :time None
           :examples $ []
           :schema $ quote Diary
+        'diary->twig-val $ %{} 'CodeEntry (:doc |)
+          :code $ quote $ defn diary->twig-val (d)
+            TwigVal :map $ []
+              twig-tag-entry |food $ TwigVal :string $ :food d
+              twig-tag-entry |sleep $ TwigVal :string $ :sleep d
+              twig-tag-entry |mood $ TwigVal :string $ :mood d
+              twig-tag-entry |place $ TwigVal :string $ :place d
+              twig-tag-entry |highlight $ TwigVal :string $ :highlight d
+              twig-tag-entry |met $ TwigVal :string $ :met d
+              twig-tag-entry |exercise $ TwigVal :string $ :exercise d
+              twig-tag-entry |pains $ TwigVal :string $ :pains d
+              twig-tag-entry |text $ TwigVal :string $ :text d
+              twig-tag-entry |date $ twig-opt-str $ :date d
+              twig-tag-entry |time $ match (:time d)
+                (:none) (TwigVal :nil)
+                (:some n) (TwigVal :number n)
+          :examples $ []
+          :schema $ quote $ Fn Diary (-> TwigVal)
+        'message->twig-val $ %{} 'CodeEntry (:doc |)
+          :code $ quote $ defn message->twig-val (m)
+            TwigVal :map $ []
+              twig-tag-entry |id $ TwigVal :string $ :id m
+              twig-tag-entry |text $ TwigVal :string $ :text m
+          :examples $ []
+          :schema $ quote $ Fn Message (-> TwigVal)
         'notification $ %{} 'CodeEntry (:doc |)
           :code $ quote $ def notification (Notification :id | :kind :info :text |)
           :examples $ []
@@ -2312,23 +2333,157 @@
           :code $ quote $ def page (Page :id | :title | :time None)
           :examples $ []
           :schema $ quote Page
+        'personal-field->twig-val $ %{} 'CodeEntry (:doc |)
+          :code $ quote $ defn personal-field->twig-val (field)
+            match field
+              (String s) (TwigVal :string s)
+              (Option opt)
+                match opt
+                  (:none) (TwigVal :nil)
+                  (:some scalar)
+                    match scalar
+                      (String s) (TwigVal :string s)
+                      (Number n) (TwigVal :number n)
+          :examples $ []
+          :schema $ quote $ Fn PersonalField (-> TwigVal)
         'router $ %{} 'CodeEntry (:doc |)
           :code $ quote $ def router (Router :name :home :data None)
           :examples $ []
           :schema $ quote Router
+        'router->twig-val $ %{} 'CodeEntry (:doc |)
+          :code $ quote $ defn router->twig-val (r)
+            TwigVal :map $ []
+              twig-tag-entry |name $ TwigVal :tag $ to-string (:name r)
+              twig-tag-entry |data $ match (:data r)
+                (:none) (TwigVal :nil)
+                (:some m)
+                  TwigVal :map $ map-list-kv m $ fn (k v)
+                    hint-fn $ Fn Tag String $ -> TwigEntry
+                    TwigEntry :key
+                      TwigKey :tag $ to-string k
+                      , :val $ TwigVal :string v
+          :examples $ []
+          :schema $ quote $ Fn Router (-> TwigVal)
+        'router-data->twig-val $ %{} 'CodeEntry (:doc |)
+          :code $ quote $ defn router-data->twig-val (rd)
+            match rd
+              (:empty) (TwigVal :nil)
+              (:overview m)
+                TwigVal :map $ map-list-kv m $ fn (date entry)
+                  hint-fn $ Fn String (Map Tag String) (-> TwigEntry)
+                  TwigEntry :key (TwigKey :string date) :val $ TwigVal :map $ map-list-kv entry
+                    fn (k v)
+                      hint-fn $ Fn Tag String $ -> TwigEntry
+                      TwigEntry :key
+                        TwigKey :tag $ to-string k
+                        , :val $ TwigVal :string v
+              (:members m)
+                TwigVal :map $ map-list-kv m $ fn (sid nickname)
+                  hint-fn $ Fn Number String $ -> TwigEntry
+                  TwigEntry :key (TwigKey :number sid) :val $ TwigVal :string nickname
+              (:personal-data m)
+                TwigVal :map $ map-list-kv m $ fn (date entry)
+                  hint-fn $ Fn String (Map Tag PersonalField) (-> TwigEntry)
+                  TwigEntry :key (TwigKey :string date) :val $ TwigVal :map $ map-list-kv entry
+                    fn (k v)
+                      hint-fn $ Fn Tag PersonalField $ -> TwigEntry
+                      TwigEntry :key
+                        TwigKey :tag $ to-string k
+                        , :val $ personal-field->twig-val v
+          :examples $ []
+          :schema $ quote $ Fn RouterData (-> TwigVal)
         'session $ %{} 'CodeEntry (:doc |)
           :code $ quote $ def session
             Session :user-id None :id 0 :nickname | :router router :messages ({}) :cursor $ get-native-today!
           :examples $ []
           :schema $ quote Session
-        'try-decode-client-store $ %{} 'CodeEntry (:doc |)
-          :code $ quote $ defn try-decode-client-store (raw) (try-decode-map-as raw app.schema/ClientStore)
+        'session->twig-val $ %{} 'CodeEntry (:doc |)
+          :code $ quote $ defn session->twig-val (s)
+            TwigVal :map $ []
+              twig-tag-entry |id $ TwigVal :number $ :id s
+              twig-tag-entry |nickname $ TwigVal :string $ :nickname s
+              twig-tag-entry |router $ router->twig-val $ :router s
+              twig-tag-entry |messages $ TwigVal :map $ map-list-kv (:messages s)
+                fn (k m)
+                  hint-fn $ Fn String Message $ -> TwigEntry
+                  TwigEntry :key (TwigKey :string k) :val $ message->twig-val m
+              twig-tag-entry |cursor $ date-info->twig-val $ :cursor s
+              twig-tag-entry |user-id $ twig-opt-str $ :user-id s
           :examples $ []
-          :schema $ quote $ Fn (Map Tag Dynamic)
+          :schema $ quote $ Fn Session (-> TwigVal)
+        'try-decode-client-store $ %{} 'CodeEntry (:doc |)
+          :code $ quote $ defn try-decode-client-store (raw)
+            match raw
+              (:map entries)
+                match (twig-req-bool entries |logged-in?)
+                  (:err e) (Result :err e)
+                  (:ok logged-in?)
+                    match (twig-req-num entries |reel-length)
+                      (:err e) (Result :err e)
+                      (:ok reel-length)
+                        match (twig-req-num entries |count)
+                          (:err e) (Result :err e)
+                          (:ok count)
+                            match (twig-req-str entries |color)
+                              (:err e) (Result :err e)
+                              (:ok color)
+                                match
+                                  twig-map-find entries $ TwigKey :tag |session
+                                  (:none) (Result :err |missing-session)
+                                  (:some session-val)
+                                    match (try-twig-val->session session-val)
+                                      (:err e) (Result :err e)
+                                      (:ok sess)
+                                        match
+                                          twig-map-find entries $ TwigKey :tag |router
+                                          (:none) (Result :err |missing-router)
+                                          (:some router-val)
+                                            match (try-twig-val->client-router router-val)
+                                              (:err e) (Result :err e)
+                                              (:ok r)
+                                                match
+                                                  twig-map-find entries $ TwigKey :tag |today
+                                                  (:none) (Result :err |missing-today)
+                                                  (:some today-val)
+                                                    match (try-twig-val->date-info today-val)
+                                                      (:err e) (Result :err e)
+                                                      (:ok td)
+                                                        let
+                                                            user-res $ match
+                                                              twig-map-find entries $ TwigKey :tag |user
+                                                              (:none) (Result :ok None)
+                                                              (:some uval)
+                                                                match uval
+                                                                  (:nil) (Result :ok None)
+                                                                  _ $ match (try-twig-val->client-user uval)
+                                                                    (:err e) (Result :err e)
+                                                                    (:ok u)
+                                                                      Result :ok $ Some u
+                                                            diary-res $ match
+                                                              twig-map-find entries $ TwigKey :tag |diary
+                                                              (:none) (Result :ok None)
+                                                              (:some dval)
+                                                                match dval
+                                                                  (:nil) (Result :ok None)
+                                                                  _ $ match (try-twig-val->diary dval)
+                                                                    (:err e) (Result :err e)
+                                                                    (:ok d)
+                                                                      Result :ok $ Some d
+                                                          match user-res
+                                                            (:err e) (Result :err e)
+                                                            (:ok uopt)
+                                                              match diary-res
+                                                                (:err e) (Result :err e)
+                                                                (:ok dopt)
+                                                                  Result :ok $ ClientStore :logged-in? logged-in? :session sess :reel-length reel-length :router r :today td :count count :color color :user uopt :diary dopt
+              _ $ Result :err |expected-client-store-map
+          :examples $ []
+          :schema $ quote $ Fn TwigVal
             -> $ Result ClientStore String
           :tests $ [] $ %{} 'TestEntry (:name |rejects-incomplete-patches)
             :code $ quote $ match
-              try-decode-client-store $ {} $ :logged-in? false
+              try-decode-client-store $ TwigVal :map $ []
+                twig-tag-entry |logged-in? $ TwigVal :bool false
               (:ok _) (raise |incomplete-store-was-accepted)
               (:err reason)
                 assert |reports-missing-color-or-session $ string? reason
@@ -2360,8 +2515,21 @@
               :tags $ #{} :regression
         'try-parse-credentials $ %{} 'CodeEntry (:doc |)
           :code $ quote $ defn try-parse-credentials (text)
-            match (try-parse-cirru-edn text)
-              (:ok raw) (try-decode-credentials raw)
+            match (edn:parse text)
+              (:ok raw)
+                match raw
+                  (:list items)
+                    if
+                      = 2 $ .len items
+                      match (&list:nth items 0)
+                        (:string u)
+                          match (&list:nth items 1)
+                            (:string p)
+                              Result :ok $ [] u p
+                            _ $ Result :err |Invalid-credentials
+                        _ $ Result :err |Invalid-credentials
+                      Result :err |Invalid-credentials
+                  _ $ Result :err |Invalid-credentials
               (:err _) (Result :err |Invalid-credentials)
           :examples $ []
           :schema $ quote $ Fn String
@@ -2377,6 +2545,447 @@
                 fn (text)
                   assert= (Result :err |Invalid-credentials) (try-parse-credentials text)
               :tags $ #{} :regression
+        'try-twig-entries->tag-str-map $ %{} 'CodeEntry (:doc |)
+          :code $ quote $ defn try-twig-entries->tag-str-map (entries)
+            let
+                init $ Result :ok $ {}
+              foldl entries init $ fn (acc entry)
+                hint-fn $ Fn
+                  Result (Map Tag String) String
+                  , TwigEntry $ ->
+                    Result (Map Tag String) String
+                match acc
+                  (:err e) (Result :err e)
+                  (:ok m)
+                    match (:key entry)
+                      (:tag k)
+                        match (:val entry)
+                          (:string v)
+                            Result :ok $ &map:assoc m (to-tag k) v
+                          _ $ Result :err |expected-string-value
+                      _ $ Result :err |expected-tag-key
+          :examples $ []
+          :schema $ quote $ Fn (List TwigEntry)
+            -> $ Result (Map Tag String) String
+        'try-twig-val->client-router $ %{} 'CodeEntry (:doc |)
+          :code $ quote $ defn try-twig-val->client-router (val)
+            match val
+              (:map entries)
+                match (twig-req-tag entries |name)
+                  (:err e) (Result :err e)
+                  (:ok name)
+                    match
+                      twig-map-find entries $ TwigKey :tag |data
+                      (:none)
+                        Result :ok $ ClientRouter :name name :data $ RouterData :empty
+                      (:some data-val)
+                        match (try-twig-val->router-data name data-val)
+                          (:err e) (Result :err e)
+                          (:ok rd)
+                            Result :ok $ ClientRouter :name name :data rd
+              _ $ Result :err |expected-client-router-map
+          :examples $ []
+          :schema $ quote $ Fn TwigVal
+            -> $ Result ClientRouter String
+        'try-twig-val->client-user $ %{} 'CodeEntry (:doc |)
+          :code $ quote $ defn try-twig-val->client-user (val)
+            match val
+              (:map entries)
+                match (twig-req-str entries |name)
+                  (:err e) (Result :err e)
+                  (:ok name)
+                    match (twig-req-str entries |id)
+                      (:err e) (Result :err e)
+                      (:ok id)
+                        match (twig-req-str entries |nickname)
+                          (:err e) (Result :err e)
+                          (:ok nickname)
+                            match (twig-opt-string entries |avatar)
+                              (:err e) (Result :err e)
+                              (:ok avatar)
+                                Result :ok $ ClientUser :name name :id id :nickname nickname :avatar avatar
+              _ $ Result :err |expected-client-user-map
+          :examples $ []
+          :schema $ quote $ Fn TwigVal
+            -> $ Result ClientUser String
+        'try-twig-val->date-info $ %{} 'CodeEntry (:doc |)
+          :code $ quote $ defn try-twig-val->date-info (val)
+            match val
+              (:map entries)
+                match (twig-req-num entries |year)
+                  (:err e) (Result :err e)
+                  (:ok year)
+                    match (twig-req-num entries |month)
+                      (:err e) (Result :err e)
+                      (:ok month)
+                        match (twig-req-num entries |day)
+                          (:err e) (Result :err e)
+                          (:ok day)
+                            Result :ok $ app.util/DateInfo :year year :month month :day day
+              _ $ Result :err |expected-date-info-map
+          :examples $ []
+          :schema $ quote $ Fn TwigVal
+            -> $ Result app.util/DateInfo String
+        'try-twig-val->diary $ %{} 'CodeEntry (:doc |)
+          :code $ quote $ defn try-twig-val->diary (val)
+            match val
+              (:map entries)
+                match (twig-req-str entries |food)
+                  (:err e) (Result :err e)
+                  (:ok food)
+                    match (twig-req-str entries |sleep)
+                      (:err e) (Result :err e)
+                      (:ok sleep)
+                        match (twig-req-str entries |mood)
+                          (:err e) (Result :err e)
+                          (:ok mood)
+                            match (twig-req-str entries |place)
+                              (:err e) (Result :err e)
+                              (:ok place)
+                                match (twig-req-str entries |highlight)
+                                  (:err e) (Result :err e)
+                                  (:ok highlight)
+                                    match (twig-req-str entries |met)
+                                      (:err e) (Result :err e)
+                                      (:ok met)
+                                        match (twig-req-str entries |exercise)
+                                          (:err e) (Result :err e)
+                                          (:ok exercise)
+                                            match (twig-req-str entries |pains)
+                                              (:err e) (Result :err e)
+                                              (:ok pains)
+                                                match (twig-req-str entries |text)
+                                                  (:err e) (Result :err e)
+                                                  (:ok text)
+                                                    match (twig-opt-string entries |date)
+                                                      (:err e) (Result :err e)
+                                                      (:ok date)
+                                                        match (twig-opt-number entries |time)
+                                                          (:err e) (Result :err e)
+                                                          (:ok time)
+                                                            Result :ok $ Diary :food food :sleep sleep :mood mood :place place :highlight highlight :met met :exercise exercise :pains pains :text text :date date :time time
+              _ $ Result :err |expected-diary-map
+          :examples $ []
+          :schema $ quote $ Fn TwigVal
+            -> $ Result Diary String
+        'try-twig-val->message $ %{} 'CodeEntry (:doc |)
+          :code $ quote $ defn try-twig-val->message (val)
+            match val
+              (:map entries)
+                match (twig-req-str entries |id)
+                  (:err e) (Result :err e)
+                  (:ok id)
+                    match (twig-req-str entries |text)
+                      (:err e) (Result :err e)
+                      (:ok text)
+                        Result :ok $ Message :id id :text text
+              _ $ Result :err |expected-message-map
+          :examples $ []
+          :schema $ quote $ Fn TwigVal
+            -> $ Result Message String
+        'try-twig-val->messages $ %{} 'CodeEntry (:doc |)
+          :code $ quote $ defn try-twig-val->messages (val)
+            match val
+              (:map entries)
+                let
+                    init $ Result :ok $ {}
+                  foldl entries init $ fn (acc entry)
+                    hint-fn $ Fn
+                      Result (Map String Message) String
+                      , TwigEntry $ ->
+                        Result (Map String Message) String
+                    match acc
+                      (:err e) (Result :err e)
+                      (:ok m)
+                        match (:key entry)
+                          (:string k)
+                            match
+                              try-twig-val->message $ :val entry
+                              (:err e) (Result :err e)
+                              (:ok msg)
+                                Result :ok $ &map:assoc m k msg
+                          _ $ Result :err |expected-string-message-key
+              _ $ Result :err |expected-messages-map
+          :examples $ []
+          :schema $ quote $ Fn TwigVal
+            -> $ Result (Map String Message) String
+        'try-twig-val->personal-field $ %{} 'CodeEntry (:doc |)
+          :code $ quote $ defn try-twig-val->personal-field (val)
+            match val
+              (:nil)
+                let
+                    opt $ assert-type None $ Option PersonalScalar
+                  Result :ok opt
+              (:string s) (Result :ok s)
+              (:number n)
+                let
+                    scalar $ assert-type n PersonalScalar
+                    opt $ assert-type (Some scalar) (Option PersonalScalar)
+                  Result :ok opt
+              _ $ Result :err |expected-personal-field
+          :examples $ []
+          :schema $ quote $ Fn TwigVal
+            -> $ Result PersonalField String
+        'try-twig-val->router $ %{} 'CodeEntry (:doc |)
+          :code $ quote $ defn try-twig-val->router (val)
+            match val
+              (:map entries)
+                match (twig-req-tag entries |name)
+                  (:err e) (Result :err e)
+                  (:ok name)
+                    match
+                      twig-map-find entries $ TwigKey :tag |data
+                      (:none)
+                        Result :ok $ Router :name name :data None
+                      (:some data-val)
+                        match data-val
+                          (:nil)
+                            Result :ok $ Router :name name :data None
+                          (:map data-entries)
+                            match (try-twig-entries->tag-str-map data-entries)
+                              (:err e) (Result :err e)
+                              (:ok m)
+                                Result :ok $ Router :name name :data $ Some m
+                          _ $ Result :err |expected-router-data-map-or-nil
+              _ $ Result :err |expected-router-map
+          :examples $ []
+          :schema $ quote $ Fn TwigVal
+            -> $ Result Router String
+        'try-twig-val->router-data $ %{} 'CodeEntry (:doc |)
+          :code $ quote $ defn try-twig-val->router-data (route-name val)
+            match val
+              (:nil)
+                Result :ok $ RouterData :empty
+              (:bool b)
+                if b (Result :err |invalid-router-data-bool)
+                  Result :ok $ RouterData :empty
+              (:map entries)
+                match route-name
+                  :home $ let
+                      init $ Result :ok $ {}
+                      decoded $ foldl entries init $ fn (acc entry)
+                        hint-fn $ Fn
+                          Result
+                            Map String $ Map Tag String
+                            , String
+                          , TwigEntry $ ->
+                            Result
+                              Map String $ Map Tag String
+                              , String
+                        match acc
+                          (:err e) (Result :err e)
+                          (:ok m)
+                            match (:key entry)
+                              (:string date)
+                                match (:val entry)
+                                  (:map inner)
+                                    match (try-twig-entries->tag-str-map inner)
+                                      (:err e) (Result :err e)
+                                      (:ok im)
+                                        Result :ok $ &map:assoc m date im
+                                  _ $ Result :err |expected-overview-entry-map
+                              _ $ Result :err |expected-overview-date-key
+                    match decoded
+                      (:err e) (Result :err e)
+                      (:ok m)
+                        Result :ok $ RouterData :overview m
+                  :profile $ let
+                      init $ Result :ok $ {}
+                      decoded $ foldl entries init $ fn (acc entry)
+                        hint-fn $ Fn
+                          Result (Map Number String) String
+                          , TwigEntry $ ->
+                            Result (Map Number String) String
+                        match acc
+                          (:err e) (Result :err e)
+                          (:ok m)
+                            match (:key entry)
+                              (:number sid)
+                                match (:val entry)
+                                  (:string nickname)
+                                    Result :ok $ &map:assoc m sid nickname
+                                  _ $ Result :err |expected-member-nickname-string
+                              _ $ Result :err |expected-member-sid-number
+                    match decoded
+                      (:err e) (Result :err e)
+                      (:ok m)
+                        Result :ok $ RouterData :members m
+                  :data $ let
+                      init $ Result :ok $ {}
+                      decoded $ foldl entries init $ fn (acc entry)
+                        hint-fn $ Fn
+                          Result
+                            Map String $ Map Tag PersonalField
+                            , String
+                          , TwigEntry $ ->
+                            Result
+                              Map String $ Map Tag PersonalField
+                              , String
+                        match acc
+                          (:err e) (Result :err e)
+                          (:ok m)
+                            match (:key entry)
+                              (:string date)
+                                match (:val entry)
+                                  (:map inner)
+                                    let
+                                        inner-init $ Result :ok $ {}
+                                        inner-decoded $ foldl inner inner-init $ fn (iacc ientry)
+                                          hint-fn $ Fn
+                                            Result (Map Tag PersonalField) String
+                                            , TwigEntry $ ->
+                                              Result (Map Tag PersonalField) String
+                                          match iacc
+                                            (:err e) (Result :err e)
+                                            (:ok im)
+                                              match (:key ientry)
+                                                (:tag k)
+                                                  match
+                                                    try-twig-val->personal-field $ :val ientry
+                                                    (:err e) (Result :err e)
+                                                    (:ok pf)
+                                                      Result :ok $ &map:assoc im (to-tag k) pf
+                                                _ $ Result :err |expected-personal-field-tag-key
+                                      match inner-decoded
+                                        (:err e) (Result :err e)
+                                        (:ok im)
+                                          Result :ok $ &map:assoc m date im
+                                  _ $ Result :err |expected-personal-entry-map
+                              _ $ Result :err |expected-personal-date-key
+                    match decoded
+                      (:err e) (Result :err e)
+                      (:ok m)
+                        Result :ok $ RouterData :personal-data m
+                  _ $ Result :ok $ RouterData :empty
+              _ $ Result :err |expected-router-data-map-or-nil
+          :examples $ []
+          :schema $ quote $ Fn Tag TwigVal
+            -> $ Result RouterData String
+        'try-twig-val->session $ %{} 'CodeEntry (:doc |)
+          :code $ quote $ defn try-twig-val->session (val)
+            match val
+              (:map entries)
+                match (twig-req-num entries |id)
+                  (:err e) (Result :err e)
+                  (:ok id)
+                    match (twig-req-str entries |nickname)
+                      (:err e) (Result :err e)
+                      (:ok nickname)
+                        match (twig-opt-string entries |user-id)
+                          (:err e) (Result :err e)
+                          (:ok user-id)
+                            match
+                              twig-map-find entries $ TwigKey :tag |router
+                              (:none) (Result :err |missing-session-router)
+                              (:some router-val)
+                                match (try-twig-val->router router-val)
+                                  (:err e) (Result :err e)
+                                  (:ok r)
+                                    match
+                                      twig-map-find entries $ TwigKey :tag |messages
+                                      (:none) (Result :err |missing-session-messages)
+                                      (:some msgs-val)
+                                        match (try-twig-val->messages msgs-val)
+                                          (:err e) (Result :err e)
+                                          (:ok msgs)
+                                            match
+                                              twig-map-find entries $ TwigKey :tag |cursor
+                                              (:none) (Result :err |missing-session-cursor)
+                                              (:some cursor-val)
+                                                match (try-twig-val->date-info cursor-val)
+                                                  (:err e) (Result :err e)
+                                                  (:ok cursor)
+                                                    Result :ok $ Session :id id :nickname nickname :router r :messages msgs :cursor cursor :user-id user-id
+              _ $ Result :err |expected-session-map
+          :examples $ []
+          :schema $ quote $ Fn TwigVal
+            -> $ Result Session String
+        'twig-opt-number $ %{} 'CodeEntry (:doc |)
+          :code $ quote $ defn twig-opt-number (entries name)
+            match
+              twig-map-find entries $ TwigKey :tag name
+              (:none) (Result :ok None)
+              (:some val)
+                match val
+                  (:nil) (Result :ok None)
+                  (:number n)
+                    Result :ok $ Some n
+                  _ $ Result :err $ str "|expected optional number for :" name
+          :examples $ []
+          :schema $ quote $ Fn (List TwigEntry) String
+            -> $ Result (Option Number) String
+        'twig-opt-string $ %{} 'CodeEntry (:doc |)
+          :code $ quote $ defn twig-opt-string (entries name)
+            match
+              twig-map-find entries $ TwigKey :tag name
+              (:none) (Result :ok None)
+              (:some val)
+                match val
+                  (:nil) (Result :ok None)
+                  (:string s)
+                    Result :ok $ Some s
+                  _ $ Result :err $ str "|expected optional string for :" name
+          :examples $ []
+          :schema $ quote $ Fn (List TwigEntry) String
+            -> $ Result (Option String) String
+        'twig-req-bool $ %{} 'CodeEntry (:doc |)
+          :code $ quote $ defn twig-req-bool (entries name)
+            match
+              twig-map-find entries $ TwigKey :tag name
+              (:some val)
+                match val
+                  (:bool b) (Result :ok b)
+                  _ $ Result :err $ str "|expected bool for :" name
+              (:none)
+                Result :err $ str "|missing field :" name
+          :examples $ []
+          :schema $ quote $ Fn (List TwigEntry) String
+            -> $ Result Bool String
+        'twig-req-num $ %{} 'CodeEntry (:doc |)
+          :code $ quote $ defn twig-req-num (entries name)
+            match
+              twig-map-find entries $ TwigKey :tag name
+              (:some val)
+                match val
+                  (:number n) (Result :ok n)
+                  _ $ Result :err $ str "|expected number for :" name
+              (:none)
+                Result :err $ str "|missing field :" name
+          :examples $ []
+          :schema $ quote $ Fn (List TwigEntry) String
+            -> $ Result Number String
+        'twig-req-str $ %{} 'CodeEntry (:doc |)
+          :code $ quote $ defn twig-req-str (entries name)
+            match
+              twig-map-find entries $ TwigKey :tag name
+              (:some val)
+                match val
+                  (:string s) (Result :ok s)
+                  _ $ Result :err $ str "|expected string for :" name
+              (:none)
+                Result :err $ str "|missing field :" name
+          :examples $ []
+          :schema $ quote $ Fn (List TwigEntry) String
+            -> $ Result String String
+        'twig-req-tag $ %{} 'CodeEntry (:doc |)
+          :code $ quote $ defn twig-req-tag (entries name)
+            match
+              twig-map-find entries $ TwigKey :tag name
+              (:some val)
+                match val
+                  (:tag t)
+                    Result :ok $ to-tag t
+                  _ $ Result :err $ str "|expected tag for :" name
+              (:none)
+                Result :err $ str "|missing field :" name
+          :examples $ []
+          :schema $ quote $ Fn (List TwigEntry) String
+            -> $ Result Tag String
+        'twig-tag-entry $ %{} 'CodeEntry (:doc |)
+          :code $ quote $ defn twig-tag-entry (name val)
+            TwigEntry :key (TwigKey :tag name) :val val
+          :examples $ []
+          :schema $ quote $ Fn String TwigVal (-> TwigEntry)
         'user $ %{} 'CodeEntry (:doc |)
           :code $ quote $ def user
             User :name | :id | :nickname | :avatar None :password | :diaries $ {}
@@ -2384,13 +2993,15 @@
           :schema $ quote User
       :ns $ %{} 'NsEntry (:doc |)
         :code $ quote $ ns app.schema
-          :require $ app.util :refer $ get-native-today!
+          :require
+            app.util :refer $ get-native-today!
+            recollect.edn-diff :refer $ TwigVal TwigEntry TwigKey twig-map-find twig-opt-str
     'app.server $ %{} 'FileEntry
       :defs $ {}
         '*client-caches $ %{} 'CodeEntry (:doc |)
           :code $ quote $ defref *client-caches ({})
           :examples $ []
-          :schema $ quote $ Ref (Map Number schema/ClientStore)
+          :schema $ quote $ Ref (Map Number TwigVal)
         '*initial-db $ %{} 'CodeEntry (:doc |)
           :code $ quote $ defref *initial-db
             if
@@ -2432,6 +3043,94 @@
           :schema $ quote $ Fn Input
             -> $ List String
             :generics Input
+        'decode-legacy-op-edn $ %{} 'CodeEntry (:doc |)
+          :code $ quote $ defn decode-legacy-op-edn (edn-val)
+            match edn-val
+              (:list items)
+                if
+                  = 0 $ .len items
+                  raise |Unsupported-client-operation
+                  let
+                      head $ &list:nth items 0
+                      argc $ .len items
+                      op-name $ match head
+                        (:tag s) s
+                        (:symbol s) s
+                        _ $ raise |Unsupported-client-operation
+                    match op-name
+                      |session/set-cursor $ if (= 2 argc)
+                        schema/Op :session/set-cursor $ edn->date-info $ &list:nth items 1
+                        raise |Unsupported-client-operation
+                      |session/merge-cursor $ if (= 2 argc)
+                        match (&list:nth items 1)
+                          (:map m)
+                            schema/Op :session/merge-cursor $ schema/CursorPatch :year (edn-opt-num m |year) :month (edn-opt-num m |month) :day $ edn-opt-num m |day
+                          _ $ raise |Invalid-client-operation-payload
+                        raise |Unsupported-client-operation
+                      |session/remove-message $ if (= 2 argc)
+                        match (&list:nth items 1)
+                          (:map m)
+                            schema/Op :session/remove-message $ schema/Message :id (edn-str m |id) :text $ edn-str m |text
+                          _ $ raise |Invalid-client-operation-payload
+                        raise |Unsupported-client-operation
+                      |session/connect $ if (= 1 argc) (schema/Op :session/connect) (raise |Unsupported-client-operation)
+                      |session/disconnect $ if (= 1 argc) (schema/Op :session/disconnect) (raise |Unsupported-client-operation)
+                      |user/log-in $ cond
+                          = 2 argc
+                          schema/Op :user/log-in $ edn->credentials $ &list:nth items 1
+                        (= 3 argc)
+                          schema/Op :user/log-in $ edn->credentials $ EdnValue :list
+                            [] (&list:nth items 1) (&list:nth items 2)
+                        true $ raise |Unsupported-client-operation
+                      |user/sign-up $ cond
+                          = 2 argc
+                          schema/Op :user/sign-up $ edn->credentials $ &list:nth items 1
+                        (= 3 argc)
+                          schema/Op :user/sign-up $ edn->credentials $ EdnValue :list
+                            [] (&list:nth items 1) (&list:nth items 2)
+                        true $ raise |Unsupported-client-operation
+                      |user/log-out $ if (= 1 argc) (schema/Op :user/log-out) (raise |Unsupported-client-operation)
+                      |router/change $ if (= 2 argc)
+                        schema/Op :router/change $ edn->router $ &list:nth items 1
+                        raise |Unsupported-client-operation
+                      |diary/add-one $ if (= 2 argc)
+                        schema/Op :diary/add-one $ edn->diary $ &list:nth items 1
+                        raise |Unsupported-client-operation
+                      |diary/change $ if (= 2 argc)
+                        match (&list:nth items 1)
+                          (:map m)
+                            let
+                                field $ match (edn-field m |field)
+                                  (:some fv)
+                                    match fv
+                                      (:tag ft) (to-tag ft)
+                                      _ $ raise |Invalid-client-operation-payload
+                                  (:none) (raise |Invalid-client-operation-payload)
+                              schema/Op :diary/change $ schema/DiaryChange :field field :date (edn-str m |date) :data $ edn-str m |data
+                          _ $ raise |Invalid-client-operation-payload
+                        raise |Unsupported-client-operation
+                      |diary/copy-yesterday $ if (= 2 argc)
+                        match (&list:nth items 1)
+                          (:map m)
+                            match (edn-field m |date-info)
+                              (:some dv)
+                                schema/Op :diary/copy-yesterday $ schema/CopyYesterday :date-info $ edn->date-info dv
+                              (:none) (raise |Invalid-client-operation-payload)
+                          _ $ raise |Invalid-client-operation-payload
+                        raise |Unsupported-client-operation
+                      |today $ if (= 2 argc)
+                        schema/Op :today $ edn->date-info $ &list:nth items 1
+                        raise |Unsupported-client-operation
+                      |effect/persist $ if (= 1 argc) (schema/Op :effect/persist) (raise |Unsupported-client-operation)
+                      |effect/ping $ if (= 1 argc) (schema/Op :effect/ping) (raise |Unsupported-client-operation)
+                      |effect/pong $ if (= 1 argc) (schema/Op :effect/pong) (raise |Unsupported-client-operation)
+                      |effect/connect $ if (= 1 argc) (schema/Op :effect/connect) (raise |Unsupported-client-operation)
+                      |reel/reset $ if (= 1 argc) (schema/Op :reel/reset) (raise |Unsupported-client-operation)
+                      |reel/merge $ if (= 1 argc) (schema/Op :reel/merge) (raise |Unsupported-client-operation)
+                      _ $ raise |Unsupported-client-operation
+              _ $ raise |Unsupported-client-operation
+          :examples $ []
+          :schema $ quote $ Fn EdnValue (-> schema/Op)
         'dispatch! $ %{} 'CodeEntry (:doc |)
           :code $ quote $ defn dispatch! (op sid)
             let
@@ -2440,12 +3139,137 @@
               if config/dev? $ println |Dispatch! (&enum:nth op 0) sid
               match op
                 (:effect/persist) (persist-db!)
-                (:effect/ping)
-                  wss-send! sid $ format-cirru-edn $ :: :effect/pong
+                (:effect/ping) (wss-send! sid "|[] :effect/pong")
                 _ $ reset! *reel $ reel-reducer @*reel updater op sid op-id op-time config/dev?
               , &unit
           :examples $ []
           :schema $ quote $ Fn schema/Op Number (-> Unit) (:features :io :state)
+        'edn->credentials $ %{} 'CodeEntry (:doc |)
+          :code $ quote $ defn edn->credentials (val)
+            match val
+              (:list items)
+                if
+                  = 2 $ .len items
+                  match (&list:nth items 0)
+                    (:string u)
+                      match (&list:nth items 1)
+                        (:string p) ([] u p)
+                        _ $ raise |Invalid-credentials
+                    _ $ raise |Invalid-credentials
+                  raise |Invalid-credentials
+              _ $ raise |Invalid-credentials
+          :examples $ []
+          :schema $ quote $ Fn EdnValue
+            -> $ List String
+        'edn->date-info $ %{} 'CodeEntry (:doc |)
+          :code $ quote $ defn edn->date-info (val)
+            match val
+              (:map m)
+                app.util/DateInfo :year (edn-num m |year) :month (edn-num m |month) :day $ edn-num m |day
+              _ $ raise |Invalid-client-operation-payload
+          :examples $ []
+          :schema $ quote $ Fn EdnValue (-> app.util/DateInfo)
+        'edn->diary $ %{} 'CodeEntry (:doc |)
+          :code $ quote $ defn edn->diary (val)
+            match val
+              (:map m)
+                schema/Diary :food (edn-str-or m |food |) :sleep (edn-str-or m |sleep |) :mood (edn-str-or m |mood |) :place (edn-str-or m |place |) :highlight (edn-str-or m |highlight |) :met (edn-str-or m |met |) :exercise (edn-str-or m |exercise |) :pains (edn-str-or m |pains |) :text (edn-str-or m |text |) :date (edn-opt-str m |date) :time $ edn-opt-num m |time
+              _ $ raise |Invalid-client-operation-payload
+          :examples $ []
+          :schema $ quote $ Fn EdnValue (-> schema/Diary)
+        'edn->router $ %{} 'CodeEntry (:doc |)
+          :code $ quote $ defn edn->router (val)
+            match val
+              (:map m)
+                let
+                    name $ match (edn-field m |name)
+                      (:some v)
+                        match v
+                          (:tag t) (to-tag t)
+                          _ $ raise |Invalid-client-operation-payload
+                      (:none) (raise |Invalid-client-operation-payload)
+                    data $ match (edn-field m |data)
+                      (:none) None
+                      (:some dv)
+                        match dv
+                          (:nil) None
+                          (:map dm)
+                            Some $ &map:fold-kv dm ({})
+                              fn (acc k v)
+                                hint-fn $ Fn (Map Tag String) EdnValue EdnValue $ -> (Map Tag String)
+                                match k
+                                  (:tag tk)
+                                    match v
+                                      (:string s)
+                                        &map:assoc acc (to-tag tk) s
+                                      _ $ raise |Invalid-client-operation-payload
+                                  _ $ raise |Invalid-client-operation-payload
+                          _ $ raise |Invalid-client-operation-payload
+                  schema/Router :name name :data data
+              _ $ raise |Invalid-client-operation-payload
+          :examples $ []
+          :schema $ quote $ Fn EdnValue (-> schema/Router)
+        'edn-field $ %{} 'CodeEntry (:doc |)
+          :code $ quote $ defn edn-field (m key-name)
+            &map:get m $ EdnValue :tag key-name
+          :examples $ []
+          :schema $ quote $ Fn (Map EdnValue EdnValue) String
+            -> $ Option EdnValue
+        'edn-num $ %{} 'CodeEntry (:doc |)
+          :code $ quote $ defn edn-num (m key-name)
+            match (edn-field m key-name)
+              (:some v)
+                match v
+                  (:number n) n
+                  _ $ raise |Invalid-client-operation-payload
+              (:none) (raise |Invalid-client-operation-payload)
+          :examples $ []
+          :schema $ quote $ Fn (Map EdnValue EdnValue) String (-> Number)
+        'edn-opt-num $ %{} 'CodeEntry (:doc |)
+          :code $ quote $ defn edn-opt-num (m key-name)
+            match (edn-field m key-name)
+              (:none) None
+              (:some v)
+                match v
+                  (:nil) None
+                  (:number n) (Some n)
+                  _ $ raise |Invalid-client-operation-payload
+          :examples $ []
+          :schema $ quote $ Fn (Map EdnValue EdnValue) String
+            -> $ Option Number
+        'edn-opt-str $ %{} 'CodeEntry (:doc |)
+          :code $ quote $ defn edn-opt-str (m key-name)
+            match (edn-field m key-name)
+              (:none) None
+              (:some v)
+                match v
+                  (:nil) None
+                  (:string s) (Some s)
+                  _ $ raise |Invalid-client-operation-payload
+          :examples $ []
+          :schema $ quote $ Fn (Map EdnValue EdnValue) String
+            -> $ Option String
+        'edn-str $ %{} 'CodeEntry (:doc |)
+          :code $ quote $ defn edn-str (m key-name)
+            match (edn-field m key-name)
+              (:some v)
+                match v
+                  (:string s) s
+                  _ $ raise |Invalid-client-operation-payload
+              (:none) (raise |Invalid-client-operation-payload)
+          :examples $ []
+          :schema $ quote $ Fn (Map EdnValue EdnValue) String (-> String)
+        'edn-str-or $ %{} 'CodeEntry (:doc |)
+          :code $ quote $ defn edn-str-or (m key-name fallback)
+            match (edn-field m key-name)
+              (:none) fallback
+              (:some v)
+                match v
+                  (:nil) fallback
+                  (:string s) s
+                  _ $ raise |Invalid-client-operation-payload
+          :examples $ []
+          :schema $ quote $ Fn (Map EdnValue EdnValue) String String (-> String)
         'get-backup-path! $ %{} 'CodeEntry (:doc |)
           :code $ quote $ defn get-backup-path! ()
             let
@@ -2585,21 +3409,6 @@
               , &unit
           :examples $ []
           :schema $ quote $ Fn String String schema/Database (-> Unit) (:features :io)
-        'normalize-client-payload $ %{} 'CodeEntry
-          :doc "|Convert a nominal legacy operation payload to a map without unbounded recursion. Legacy clients sent nil for absent optional fields; those entries are dropped so the decoder fills `Option :none`."
-          :code $ quote $ defn normalize-client-payload (value)
-            filter-map-kv
-              decode-map-as
-                if (struct? value) (&struct:to-map value) value
-                Map Tag Dynamic
-              fn (field item)
-                hint-fn $ Fn Tag Dynamic $ -> (MapEntryDecision Tag Dynamic)
-                if (nil? item) (MapEntryDecision :drop) (MapEntryDecision :keep field item)
-          :examples $ []
-          :schema $ quote $ Fn Input
-            -> $ Map Tag Dynamic
-            :generics Input
-            :open :decode
         'on-exit! $ %{} 'CodeEntry (:doc |)
           :code $ quote $ defn on-exit! () (persist-db!) (; println "|exit code is...") (quit! 0)
           :examples $ []
@@ -2616,47 +3425,13 @@
                     schema/Op :user/sign-up $ decode-credentials credentials
                   _ op
               (:err _)
-                match (parse-cirru-edn text)
-                  (:session/set-cursor payload)
-                    schema/Op :session/set-cursor $ decode-map-as (normalize-client-payload payload) app.util/DateInfo
-                  (:session/merge-cursor payload)
-                    schema/Op :session/merge-cursor $ decode-map-as (normalize-client-payload payload) app.schema/CursorPatch
-                  (:session/remove-message payload)
-                    schema/Op :session/remove-message $ decode-map-as (normalize-client-payload payload) app.schema/Message
-                  (:session/connect) (schema/Op :session/connect)
-                  (:session/disconnect) (schema/Op :session/disconnect)
-                  (:user/log-in credentials)
-                    schema/Op :user/log-in $ decode-credentials credentials
-                  (:user/log-in username password)
-                    schema/Op :user/log-in $ decode-credentials $ [] username password
-                  (:user/sign-up credentials)
-                    schema/Op :user/sign-up $ decode-credentials credentials
-                  (:user/sign-up username password)
-                    schema/Op :user/sign-up $ decode-credentials $ [] username password
-                  (:user/log-out) (schema/Op :user/log-out)
-                  (:router/change payload)
-                    schema/Op :router/change $ decode-map-as
-                      &merge (&struct:to-map schema/router) (normalize-client-payload payload)
-                      , app.schema/Router
-                  (:diary/add-one payload)
-                    schema/Op :diary/add-one $ decode-map-as (normalize-client-payload payload) app.schema/Diary
-                  (:diary/change payload)
-                    schema/Op :diary/change $ decode-map-as (normalize-client-payload payload) app.schema/DiaryChange
-                  (:diary/copy-yesterday payload)
-                    let
-                        payload-map $ normalize-client-payload payload
-                        normalized $ &map:assoc payload-map :date-info $ normalize-client-payload
-                          .unwrap $ &map:get payload-map :date-info
-                      schema/Op :diary/copy-yesterday $ decode-map-as normalized app.schema/CopyYesterday
-                  (:today payload)
-                    schema/Op :today $ decode-map-as (normalize-client-payload payload) app.util/DateInfo
-                  (:effect/persist) (schema/Op :effect/persist)
-                  (:effect/ping) (schema/Op :effect/ping)
-                  (:effect/pong) (schema/Op :effect/pong)
-                  (:effect/connect) (schema/Op :effect/connect)
-                  (:reel/reset) (schema/Op :reel/reset)
-                  (:reel/merge) (schema/Op :reel/merge)
-                  _ $ raise |Unsupported-client-operation
+                match (edn:parse text)
+                  (:ok edn-val) (decode-legacy-op-edn edn-val)
+                  (:err _)
+                    match
+                      edn:parse $ strip-legacy-op-headers text
+                      (:ok edn-val) (decode-legacy-op-edn edn-val)
+                      (:err _) (raise |Unsupported-client-operation)
           :examples $ []
           :schema $ quote $ Fn String (-> schema/Op)
           :tests $ []
@@ -2861,7 +3636,6 @@
         'reload! $ %{} 'CodeEntry (:doc |)
           :code $ quote $ defn reload! () (println "|Code updated..")
             if (not config/dev?) (raise "|reloading only happens in dev mode")
-            clear-twig-caches!
             reset! *reel $ refresh-reel @*reel @*initial-db updater-from-record
             sync-clients! @*reader-reel
           :examples $ []
@@ -2903,6 +3677,16 @@
               str calcit-dirname |/ $ :storage-file config/site
           :examples $ []
           :schema $ quote String
+        'strip-legacy-op-headers $ %{} 'CodeEntry (:doc |)
+          :code $ quote $ defn strip-legacy-op-headers (text)
+            let
+                trimmed $ .trim text
+                with-list $ if (.starts-with? trimmed "|:: ")
+                  str "|[] " $ .slice trimmed 3
+                  , trimmed
+              -> with-list (&str:replace "|%{} 'DateInfo " "|{} ") (&str:replace "|%{} 'CursorPatch " "|{} ") (&str:replace "|%{} 'Message " "|{} ") (&str:replace "|%{} 'Router " "|{} ") (&str:replace "|%{} 'Diary " "|{} ") (&str:replace "|%{} 'DiaryChange " "|{} ") (&str:replace "|%{} 'CopyYesterday " "|{} ")
+          :examples $ []
+          :schema $ quote $ Fn String (-> String)
         'sync-clients! $ %{} 'CodeEntry (:doc |)
           :code $ quote $ defn sync-clients! (reel)
             let
@@ -2917,15 +3701,12 @@
                         (:none) schema/session
                       , schema/Session
                     new-store $ twig-container db session reel-length
-                    options $ {} $ :key :id
-                    changes $ match (get @*client-caches sid)
-                      (:some cached) (diff-twig cached new-store options)
-                      (:none) (diff-twig nil new-store options)
-                  if
-                    not $ empty? changes
-                    do
-                      wss-send! sid $ format-cirru-edn $ :: :patch changes
-                      swap! *client-caches assoc sid new-store
+                    next-twig $ schema/client-store->twig-val new-store
+                  match
+                    diff-client-twig (get @*client-caches sid) next-twig
+                    (:some frame)
+                      do (wss-send! sid frame) (swap! *client-caches assoc sid next-twig)
+                    (:none) &unit
                 , &unit
           :examples $ []
           :schema $ quote $ Fn (cumulo-reel.core/ReelState schema/Database) (-> Unit) (:features :state)
@@ -2985,9 +3766,8 @@
             cumulo-reel.core :refer $ reel-reducer refresh-reel
             app.config :as config
             app.twig.container :refer $ twig-container
-            recollect.diff :refer $ diff-twig
+            recollect.edn-diff :refer $ TwigVal diff-client-twig
             wss.core :refer $ wss-serve! wss-send! wss-each!
-            recollect.twig :refer $ new-twig-loop! clear-twig-caches!
             app.util :refer $ get-native-today!
             app.$meta :refer $ calcit-dirname
             calcit.std.fs :refer $ path-exists? check-write-file! rename!
@@ -3002,17 +3782,69 @@
           :code $ quote $ defenum StoredDbFormat (:typed app.schema/Database) (:legacy app.schema/Database)
           :examples $ []
           :schema $ quote EnumDef
-        'decode-stored-string-map $ %{} 'CodeEntry (:doc |)
-          :code $ quote $ defn decode-stored-string-map (raw path)
-            match
-              try-decode-map-as raw $ Map String Dynamic
-              (:ok data) data
-              (:err reason)
-                raise $ str path "|: " reason
+        'edn-map-field $ %{} 'CodeEntry (:doc |)
+          :code $ quote $ defn edn-map-field (m key-name)
+            &map:get m $ EdnValue :tag key-name
           :examples $ []
-          :schema $ quote $ Fn Input String
-            -> $ Map String Dynamic
-            :generics Input
+          :schema $ quote $ Fn (Map EdnValue EdnValue) String
+            -> $ Option EdnValue
+        'edn-opt-num $ %{} 'CodeEntry (:doc |)
+          :code $ quote $ defn edn-opt-num (m key-name path)
+            match (edn-map-field m key-name)
+              (:none) None
+              (:some v)
+                match v
+                  (:nil) None
+                  (:number n) (Some n)
+                  _ $ raise $ str path "|: expected optional number for :" key-name
+          :examples $ []
+          :schema $ quote $ Fn (Map EdnValue EdnValue) String String
+            -> $ Option Number
+        'edn-opt-str $ %{} 'CodeEntry (:doc |)
+          :code $ quote $ defn edn-opt-str (m key-name path)
+            match (edn-map-field m key-name)
+              (:none) None
+              (:some v)
+                match v
+                  (:nil) None
+                  (:string s) (Some s)
+                  _ $ raise $ str path "|: expected optional string for :" key-name
+          :examples $ []
+          :schema $ quote $ Fn (Map EdnValue EdnValue) String String
+            -> $ Option String
+        'edn-opt-str-or $ %{} 'CodeEntry (:doc |)
+          :code $ quote $ defn edn-opt-str-or (m key-name default-val path)
+            match (edn-map-field m key-name)
+              (:none) default-val
+              (:some v)
+                match v
+                  (:nil) default-val
+                  (:string s) s
+                  _ $ raise $ str path "|: expected string for :" key-name
+          :examples $ []
+          :schema $ quote $ Fn (Map EdnValue EdnValue) String String String (-> String)
+        'edn-req-num $ %{} 'CodeEntry (:doc |)
+          :code $ quote $ defn edn-req-num (m key-name path)
+            match (edn-map-field m key-name)
+              (:some v)
+                match v
+                  (:number n) n
+                  _ $ raise $ str path "|: expected number for :" key-name
+              (:none)
+                raise $ str path "|: missing :" key-name
+          :examples $ []
+          :schema $ quote $ Fn (Map EdnValue EdnValue) String String (-> Number)
+        'edn-req-str $ %{} 'CodeEntry (:doc |)
+          :code $ quote $ defn edn-req-str (m key-name path)
+            match (edn-map-field m key-name)
+              (:some v)
+                match v
+                  (:string s) s
+                  _ $ raise $ str path "|: expected string for :" key-name
+              (:none)
+                raise $ str path "|: missing :" key-name
+          :examples $ []
+          :schema $ quote $ Fn (Map EdnValue EdnValue) String String (-> String)
         'format-stored-db $ %{} 'CodeEntry
           :doc "|Serialize the typed database without transient sessions."
           :code $ quote $ defn format-stored-db (db)
@@ -3021,44 +3853,66 @@
           :schema $ quote $ Fn schema/Database (-> String)
         'normalize-stored-db $ %{} 'CodeEntry (:doc |)
           :code $ quote $ defn normalize-stored-db (raw)
-            let
-                db $ normalize-stored-struct raw |$
-                today $ normalize-stored-struct (stored-field db :today |$.today) |$.today
-                users $ decode-stored-string-map (stored-field db :users |$.users) |$.users
-                normalized-users $ filter-map-kv users $ fn (id raw-user)
-                  hint-fn $ Fn String Dynamic $ ->
-                    MapEntryDecision String $ Map Tag Dynamic
-                  if (nil? raw-user) (MapEntryDecision :drop)
-                    let
-                        user $ normalize-stored-struct raw-user |$.users.*
-                        diaries $ decode-stored-string-map
-                          match (&map:get user :diaries)
-                            (:some raw-diaries)
-                              if (nil? raw-diaries) ({}) raw-diaries
-                            (:none) ({})
-                          , |$.users.*.diaries
-                        normalized-diaries $ filter-map-kv diaries $ fn (date raw-diary)
-                          hint-fn $ Fn String Dynamic $ ->
-                            MapEntryDecision String $ Map Tag Dynamic
-                          if (nil? raw-diary) (MapEntryDecision :drop)
-                            let
-                                diary $ normalize-stored-struct raw-diary |$.users.*.diaries.*
-                              MapEntryDecision :keep date $ &merge (&struct:to-map schema/diary) diary
-                      MapEntryDecision :keep id $ &map:assoc user :diaries normalized-diaries
-              match
-                try-decode-map-as (stored-field db :sessions |$.sessions) (Map Number Dynamic)
-                (:ok _) &unit
-                (:err reason)
-                  raise $ str "|$.sessions: " reason
-              &map:assoc
-                &map:assoc
-                  &map:assoc db :sessions $ {}
-                  , :today today
-                , :users normalized-users
+            match raw
+              (:map db)
+                let
+                    today $ match (edn-map-field db |today)
+                      (:some tv)
+                        match tv
+                          (:map tm)
+                            app.util/DateInfo :year (edn-req-num tm |year |$.today) :month (edn-req-num tm |month |$.today) :day $ edn-req-num tm |day |$.today
+                          _ $ raise "|$.today: expected map"
+                      (:none) (raise "|$.today: missing")
+                    sessions-ok $ match (edn-map-field db |sessions)
+                      (:some sv)
+                        match sv
+                          (:map sm)
+                            &map:fold-kv sm &unit $ fn (_ k _)
+                              hint-fn $ Fn Unit EdnValue EdnValue $ -> Unit
+                              match k
+                                (:number _) &unit
+                                _ $ raise "|$.sessions: expected number keys"
+                          _ $ raise "|$.sessions: expected map"
+                      (:none) (raise "|$.sessions: missing")
+                    users $ match (edn-map-field db |users)
+                      (:some uv)
+                        match uv
+                          (:map um)
+                            &map:fold-kv um ({})
+                              fn (acc k raw-user)
+                                hint-fn $ Fn (Map String schema/User) EdnValue EdnValue $ -> (Map String schema/User)
+                                match k
+                                  (:string uid)
+                                    match raw-user
+                                      (:nil) acc
+                                      (:map umap)
+                                        let
+                                            diaries $ match (edn-map-field umap |diaries)
+                                              (:none) ({})
+                                              (:some dv)
+                                                match dv
+                                                  (:nil) ({})
+                                                  (:map dm)
+                                                    &map:fold-kv dm ({})
+                                                      fn (dacc dk raw-diary)
+                                                        hint-fn $ Fn (Map String schema/Diary) EdnValue EdnValue $ -> (Map String schema/Diary)
+                                                        match dk
+                                                          (:string date)
+                                                            match raw-diary
+                                                              (:nil) dacc
+                                                              _ $ &map:assoc dacc date $ normalize-stored-diary raw-diary
+                                                          _ $ raise "|$.users.*.diaries: expected string key"
+                                                  _ $ raise "|$.users.*.diaries: expected map or nil"
+                                            user $ schema/User :name (edn-req-str umap |name |$.users.*) :id (edn-req-str umap |id |$.users.*) :nickname (edn-req-str umap |nickname |$.users.*) :password (edn-req-str umap |password |$.users.*) :avatar (edn-opt-str umap |avatar |$.users.*) :diaries diaries
+                                          &map:assoc acc uid user
+                                      _ $ raise "|$.users.*: expected map or nil"
+                                  _ $ raise "|$.users: expected string key"
+                          _ $ raise "|$.users: expected map"
+                      (:none) (raise "|$.users: missing")
+                  schema/Database :sessions ({}) :users users :today today
+              _ $ raise "|$: expected map"
           :examples $ []
-          :schema $ quote $ Fn Dynamic
-            -> $ Map Tag Dynamic
-            :open :decode
+          :schema $ quote $ Fn EdnValue (-> schema/Database)
           :tests $ [] $ %{} 'TestEntry (:name |normalizes-empty-legacy-records)
             :code $ quote $ let
                 raw $ {}
@@ -3094,24 +3948,14 @@
                 assert= 0 $ .len $ :diaries
                   .unwrap $ &map:get (:users db) |user-2
             :tags $ #{} :regression
-        'normalize-stored-struct $ %{} 'CodeEntry
-          :doc "|Convert one known storage struct boundary to a map for legacy or hybrid snapshots. Legacy snapshots stored nil for absent optional fields; those entries are dropped so the typed decoder fills `Option :none`."
-          :code $ quote $ defn normalize-stored-struct (raw path)
-            match
-              try-decode-map-as
-                if (struct? raw) (&struct:to-map raw) raw
-                Map Tag Dynamic
-              (:ok data)
-                filter-map-kv data $ fn (field item)
-                  hint-fn $ Fn Tag Dynamic $ -> (MapEntryDecision Tag Dynamic)
-                  if (nil? item) (MapEntryDecision :drop) (MapEntryDecision :keep field item)
-              (:err reason)
-                raise $ str path "|: " reason
+        'normalize-stored-diary $ %{} 'CodeEntry (:doc |)
+          :code $ quote $ defn normalize-stored-diary (raw)
+            match raw
+              (:map m)
+                schema/Diary :food (edn-opt-str-or m |food | |$.users.*.diaries.*) :sleep (edn-opt-str-or m |sleep | |$.users.*.diaries.*) :mood (edn-opt-str-or m |mood | |$.users.*.diaries.*) :place (edn-opt-str-or m |place | |$.users.*.diaries.*) :highlight (edn-opt-str-or m |highlight | |$.users.*.diaries.*) :met (edn-opt-str-or m |met | |$.users.*.diaries.*) :exercise (edn-opt-str-or m |exercise | |$.users.*.diaries.*) :pains (edn-opt-str-or m |pains | |$.users.*.diaries.*) :text (edn-opt-str-or m |text | |$.users.*.diaries.*) :date (edn-opt-str m |date |$.users.*.diaries.*) :time $ edn-opt-num m |time |$.users.*.diaries.*
+              _ $ raise "|$.users.*.diaries.*: expected map"
           :examples $ []
-          :schema $ quote $ Fn Input String
-            -> $ Map Tag Dynamic
-            :generics Input
-            :open :decode
+          :schema $ quote $ Fn EdnValue (-> schema/Diary)
         'parse-stored-db $ %{} 'CodeEntry (:doc |)
           :code $ quote $ defn parse-stored-db (text)
             match (parse-stored-db-with-format text)
@@ -3125,9 +3969,15 @@
             match (try-parse-cirru-edn-as text app.schema/Database)
               (:ok data) (StoredDbFormat :typed data)
               (:err _)
-                StoredDbFormat :legacy $ decode-map-as
-                  normalize-stored-db $ parse-cirru-edn text
-                  , app.schema/Database
+                match (edn:parse text)
+                  (:ok edn-val)
+                    StoredDbFormat :legacy $ normalize-stored-db edn-val
+                  (:err _)
+                    match
+                      edn:parse $ strip-legacy-struct-headers text
+                      (:ok edn-val)
+                        StoredDbFormat :legacy $ normalize-stored-db edn-val
+                      (:err reason) (raise reason)
           :examples $ []
           :schema $ quote $ Fn String (-> StoredDbFormat)
           :tests $ []
@@ -3174,15 +4024,11 @@
                     hint-fn $ Fn String $ -> Bool
                     , true
               :tags $ #{} :regression
-        'stored-field $ %{} 'CodeEntry
-          :doc "|Read a required field of a legacy storage map, reporting the storage path when it is absent."
-          :code $ quote $ defn stored-field (data field path)
-            match (&map:get data field)
-              (:some value) value
-              (:none)
-                raise $ str path "|: missing field"
+        'strip-legacy-struct-headers $ %{} 'CodeEntry (:doc |)
+          :code $ quote $ defn strip-legacy-struct-headers (text)
+            -> text (&str:replace "|%{} 'Database " "|{} ") (&str:replace "|%{} 'DateInfo " "|{} ") (&str:replace "|%{} 'User " "|{} ") (&str:replace "|%{} 'Diary " "|{} ")
           :examples $ []
-          :schema $ quote $ Fn (Map Tag V) Tag String (-> V) (:generics V)
+          :schema $ quote $ Fn String (-> String)
         'try-parse-stored-db-with-format $ %{} 'CodeEntry (:doc |)
           :code $ quote $ defn try-parse-stored-db-with-format (text)
             try
@@ -3296,14 +4142,6 @@
             respo-ui.core :as ui
     'app.twig.container $ %{} 'FileEntry
       :defs $ {}
-        'PersonalField $ %{} 'CodeEntry (:doc |)
-          :code $ quote $ defunion PersonalField String (Option PersonalScalar)
-          :examples $ []
-          :schema $ quote UnionDef
-        'PersonalScalar $ %{} 'CodeEntry (:doc |)
-          :code $ quote $ defunion PersonalScalar String Number
-          :examples $ []
-          :schema $ quote UnionDef
         'personal-fields $ %{} 'CodeEntry (:doc |)
           :code $ quote $ defn personal-fields (diary)
             {}
@@ -3318,7 +4156,7 @@
               :time $ :time diary
           :examples $ []
           :schema $ quote $ Fn schema/Diary
-            -> $ Map Tag PersonalField
+            -> $ Map Tag schema/PersonalField
           :tests $ [] $ %{} 'TestEntry (:name |preserves-wire-fields-and-options)
             :code $ quote $ let
                 entry $ struct-with schema/diary (:mood |calm) (:food |rice) (:text |private-body) (:pains |private-pains)
@@ -3344,7 +4182,7 @@
                 session-count $ .len $ :sessions db
                 color $ rand-hex-color!
                 logged-out $ schema/ClientStore :logged-in? false :session session :reel-length reel-length :router
-                  schema/ClientRouter :name (:name router) :data nil
+                  schema/ClientRouter :name (:name router) :data $ schema/RouterData :empty
                   , :today (:today db) :count session-count :color color :user None :diary None
               match (:user-id session)
                 (:some user-id-value)
@@ -3355,11 +4193,14 @@
                       (:some user)
                         let
                             client-router $ match (:name router)
-                              :home $ schema/ClientRouter :name (:name router) :data $ twig-overview (:diaries user) (:cursor session)
-                              :diary $ schema/ClientRouter :name (:name router) :data nil
-                              :profile $ schema/ClientRouter :name (:name router) :data $ twig-members (:sessions db) (:users db)
-                              :data $ schema/ClientRouter :name (:name router) :data $ twig-personal-data (:diaries user)
-                              _ $ schema/ClientRouter :name (:name router) :data nil
+                              :home $ schema/ClientRouter :name (:name router) :data $ schema/RouterData :overview
+                                twig-overview (:diaries user) (:cursor session)
+                              :diary $ schema/ClientRouter :name (:name router) :data $ schema/RouterData :empty
+                              :profile $ schema/ClientRouter :name (:name router) :data $ schema/RouterData :members
+                                twig-members (:sessions db) (:users db)
+                              :data $ schema/ClientRouter :name (:name router) :data $ schema/RouterData :personal-data
+                                twig-personal-data $ :diaries user
+                              _ $ schema/ClientRouter :name (:name router) :data $ schema/RouterData :empty
                             current-diary $ get (:diaries user)
                               format-to-date $ :cursor session
                           schema/ClientStore :logged-in? true :session session :reel-length reel-length :router client-router :today (:today db) :count session-count :color color :user
@@ -3391,10 +4232,10 @@
                     hint-fn $ Fn schema/Session $ -> schema/ClientStore
                     let
                         server-store $ twig-container db session 7
-                        text $ format-cirru-edn $ :: :patch
-                          recollect.diff/diff-twig nil server-store $ {} $ :key :id
+                        frame $ .unwrap $ recollect.edn-diff/diff-client-twig None (schema/client-store->twig-val server-store)
+                        wire $ .unwrap $ edn:parse frame
                       match
-                        app.client-state/try-client-message ({}) (parse-cirru-edn text) true
+                        app.client-state/try-client-message (recollect.edn-diff/TwigVal :nil) wire true
                         (:ok received)
                           match received
                             (:some snapshot) (:store snapshot)
@@ -3434,13 +4275,16 @@
                             {} $ 1 member
                             , :today today
                       twig-container db member 0
-                  step $ fn (base old-store new-store)
-                    hint-fn $ Fn Dynamic Dynamic schema/ClientStore $ -> schema/ClientSnapshot
+                  step $ fn (base old-twig new-store)
+                    hint-fn $ Fn recollect.edn-diff/TwigVal (Option recollect.edn-diff/TwigVal) schema/ClientStore $ -> schema/ClientSnapshot
                     let
-                        text $ format-cirru-edn $ :: :patch
-                          recollect.diff/diff-twig old-store new-store $ {} $ :key :id
-                      match
-                        app.client-state/try-client-message base (parse-cirru-edn text) (nil? old-store)
+                        next-twig $ schema/client-store->twig-val new-store
+                        frame $ .unwrap $ recollect.edn-diff/diff-client-twig old-twig next-twig
+                        wire $ .unwrap $ edn:parse frame
+                        awaiting? $ match old-twig
+                          (:none) true
+                          (:some _) false
+                      match (app.client-state/try-client-message base wire awaiting?)
                         (:ok received)
                           match received
                             (:some snapshot) snapshot
@@ -3450,10 +4294,16 @@
                   s0 $ store-of $ {}
                   s1 $ store-of $ {} (|2026-09-29 entry)
                   s2 $ store-of $ {} (|2026-09-29 edited)
-                  c0 $ step ({}) nil s0
-                  c1 $ step (:raw c0) s0 s1
-                  c2 $ step (:raw c1) s1 s2
-                  c3 $ step (:raw c2) s2 s0
+                  c0 $ step (recollect.edn-diff/TwigVal :nil) None s0
+                  c1 $ step (:raw c0)
+                    Some $ :raw c0
+                    , s1
+                  c2 $ step (:raw c1)
+                    Some $ :raw c1
+                    , s2
+                  c3 $ step (:raw c2)
+                    Some $ :raw c2
+                    , s0
                 do
                   assert= None $ :diary $ :store c0
                   assert= (Some entry)
@@ -3540,13 +4390,13 @@
           :code $ quote $ defn twig-personal-data (diaries) (filter-map-kv diaries twig-personal-entry)
           :examples $ []
           :schema $ quote $ Fn (Map String schema/Diary)
-            -> $ Map String $ Map Tag PersonalField
+            -> $ Map String $ Map Tag schema/PersonalField
         'twig-personal-entry $ %{} 'CodeEntry (:doc |)
           :code $ quote $ defn twig-personal-entry (date diary)
             MapEntryDecision :keep date $ personal-fields diary
           :examples $ []
           :schema $ quote $ Fn String schema/Diary
-            -> $ MapEntryDecision String $ Map Tag PersonalField
+            -> $ MapEntryDecision String $ Map Tag schema/PersonalField
       :ns $ %{} 'NsEntry (:doc |)
         :code $ quote $ ns app.twig.container
           :require
@@ -3977,7 +4827,11 @@
           :code $ quote $ defn get-native-today! ()
             let
                 now $ extract-time $ get-time!
-              DateInfo :year now.:year :month now.:month :day now.:day
+              DateInfo :year
+                .unwrap $ get now :year
+                , :month
+                  .unwrap $ get now :month
+                  , :day $ .unwrap $ get now :day
           :examples $ []
           :schema $ quote $ Fn (-> DateInfo)
         'get-today! $ %{} 'CodeEntry (:doc |)

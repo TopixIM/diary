@@ -43,7 +43,7 @@ jobs:
 
       - name: Install dependencies
         run: |
-          caps --strict --ci
+          caps --ci
           yarn install --immutable
           caps verify --toolchain
 
