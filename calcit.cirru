@@ -18,6 +18,10 @@
           :code $ quote $ defref *awaiting-snapshot? true
           :examples $ []
           :schema $ quote $ Ref Bool
+        '*mounted? $ %{} 'CodeEntry (:doc |)
+          :code $ quote $ defref *mounted? false
+          :examples $ []
+          :schema $ quote $ Ref Bool
         '*resync-attempted? $ %{} 'CodeEntry (:doc |)
           :code $ quote $ defref *resync-attempted? false
           :examples $ []
@@ -55,7 +59,7 @@
                 opened $ fn (event) (simulate-login!) &unit
                 closed $ fn (event) (reset! *awaiting-snapshot? true)
                   reset! *store $ StorePayload :offline $ store-snapshot @*store
-                  render-app!
+                  notify-render!
                   js/console.error "|Lost connection!"
                   , &unit
                 failed $ fn (error) (reject-server-data! :wire) &unit
@@ -84,7 +88,7 @@
               (:states cursor s)
                 do
                   reset! *states $ update-states (deref *states) cursor s
-                  render-app!
+                  notify-render!
               (:effect/connect) (connect!)
               _ $ ws-send! $ to-server-op op
             , &unit
@@ -102,6 +106,7 @@
           :code $ quote $ defn main! ()
             println "|Running mode:" $ if config/dev? |dev |release
             if config/dev? $ calcit.js/load-console-formatter!
+            reset! *mounted? true
             render-app!
             connect!
             on-page-touch $ fn ()
@@ -130,6 +135,12 @@
           :schema $ quote $ Fn
             -> $ JsNullish respo.dom/DomElement
             :features :js-ffi
+        'notify-render! $ %{} 'CodeEntry (:doc |)
+          :code $ quote $ defn notify-render! ()
+            when @*mounted? $ render-app!
+            , &unit
+          :examples $ []
+          :schema $ quote $ Fn (-> Unit) (:features :io :js-ffi :state)
         'on-server-data $ %{} 'CodeEntry (:doc |)
           :code $ quote $ defn on-server-data (data)
             let
@@ -142,7 +153,7 @@
                     (:some snapshot)
                       do (reset! *resync-attempted? false) (reset! *awaiting-snapshot? false)
                         reset! *store $ StorePayload :online snapshot
-                        render-app!
+                        notify-render!
                     (:none) &unit
                 (:err stage) (reject-server-data! stage)
             , &unit
