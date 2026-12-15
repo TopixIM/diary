@@ -55,6 +55,7 @@
                 opened $ fn (event) (simulate-login!) &unit
                 closed $ fn (event) (reset! *awaiting-snapshot? true)
                   reset! *store $ StorePayload :offline $ store-snapshot @*store
+                  render-app!
                   js/console.error "|Lost connection!"
                   , &unit
                 failed $ fn (error) (reject-server-data! :wire) &unit
@@ -81,7 +82,9 @@
             when config/dev? $ println |Dispatch op
             match op
               (:states cursor s)
-                reset! *states $ update-states (deref *states) cursor s
+                do
+                  reset! *states $ update-states (deref *states) cursor s
+                  render-app!
               (:effect/connect) (connect!)
               _ $ ws-send! $ to-server-op op
             , &unit
@@ -101,12 +104,6 @@
             if config/dev? $ calcit.js/load-console-formatter!
             render-app!
             connect!
-            add-watch! *store :changes $ fn (store prev)
-              hint-fn $ Fn StorePayload StorePayload $ -> Unit
-              render-app!
-            add-watch! *states :changes $ fn (states prev)
-              hint-fn $ Fn (Map Tag respo.schema/StateValue) (Map Tag respo.schema/StateValue) (-> Unit)
-              render-app!
             on-page-touch $ fn ()
               match @*store
                 (:offline _) (connect!)
@@ -145,6 +142,7 @@
                     (:some snapshot)
                       do (reset! *resync-attempted? false) (reset! *awaiting-snapshot? false)
                         reset! *store $ StorePayload :online snapshot
+                        render-app!
                     (:none) &unit
                 (:err stage) (reject-server-data! stage)
             , &unit
@@ -172,14 +170,7 @@
                   , &newline $ match (nil->option server-errors)
                     (:none) |
                     (:some value) (str value)
-                do (remove-watch! *store :changes) (remove-watch! *states :changes) (clear-cache!) (render-app!)
-                  add-watch! *store :changes $ fn (store prev)
-                    hint-fn $ Fn StorePayload StorePayload $ -> Unit
-                    render-app!
-                  add-watch! *states :changes $ fn (states prev)
-                    hint-fn $ Fn (Map Tag respo.schema/StateValue) (Map Tag respo.schema/StateValue) (-> Unit)
-                    render-app!
-                  show-hud! |ok~ |Ok
+                do (clear-cache!) (render-app!) (show-hud! |ok~ |Ok)
             , &unit
           :examples $ []
           :schema $ quote $ Fn (-> Unit) (:features :io :js-ffi :state)
