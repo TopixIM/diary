@@ -10,12 +10,16 @@
     :server $ {} (:description |) (:init-fn 'app.server/main!) (:mode :native) (:reload-fn 'app.server/reload!) (:target :native)
       :feature-policy $ {}
       :modules $ [] |recollect/ |cumulo-util.calcit/ |cumulo-reel.calcit/ |calcit.std/ |calcit-wss/
-      :type-slots $ {}
+      :type-slots $ {} $ :dispatch-op 'app.schema/ClientOp
   :files $ {}
     'app.client $ %{} 'FileEntry
       :defs $ {}
         '*awaiting-snapshot? $ %{} 'CodeEntry (:doc |)
           :code $ quote $ defref *awaiting-snapshot? true
+          :examples $ []
+          :schema $ quote $ Ref Bool
+        '*mounted? $ %{} 'CodeEntry (:doc |)
+          :code $ quote $ defref *mounted? false
           :examples $ []
           :schema $ quote $ Ref Bool
         '*resync-attempted? $ %{} 'CodeEntry (:doc |)
@@ -55,6 +59,7 @@
                 opened $ fn (event) (simulate-login!) &unit
                 closed $ fn (event) (reset! *awaiting-snapshot? true)
                   reset! *store $ StorePayload :offline $ store-snapshot @*store
+                  notify-render!
                   js/console.error "|Lost connection!"
                   , &unit
                 failed $ fn (error) (reject-server-data! :wire) &unit
@@ -81,7 +86,9 @@
             when config/dev? $ println |Dispatch op
             match op
               (:states cursor s)
-                reset! *states $ update-states (deref *states) cursor s
+                do
+                  reset! *states $ update-states (deref *states) cursor s
+                  notify-render!
               (:effect/connect) (connect!)
               _ $ ws-send! $ to-server-op op
             , &unit
@@ -99,14 +106,9 @@
           :code $ quote $ defn main! ()
             println "|Running mode:" $ if config/dev? |dev |release
             if config/dev? $ calcit.js/load-console-formatter!
+            reset! *mounted? true
             render-app!
             connect!
-            add-watch! *store :changes $ fn (store prev)
-              hint-fn $ Fn StorePayload StorePayload $ -> Unit
-              render-app!
-            add-watch! *states :changes $ fn (states prev)
-              hint-fn $ Fn (Map Tag respo.schema/StateValue) (Map Tag respo.schema/StateValue) (-> Unit)
-              render-app!
             on-page-touch $ fn ()
               match @*store
                 (:offline _) (connect!)
@@ -133,6 +135,12 @@
           :schema $ quote $ Fn
             -> $ JsNullish respo.dom/DomElement
             :features :js-ffi
+        'notify-render! $ %{} 'CodeEntry (:doc |)
+          :code $ quote $ defn notify-render! ()
+            when @*mounted? $ render-app!
+            , &unit
+          :examples $ []
+          :schema $ quote $ Fn (-> Unit) (:features :io :js-ffi :state)
         'on-server-data $ %{} 'CodeEntry (:doc |)
           :code $ quote $ defn on-server-data (data)
             let
@@ -145,6 +153,7 @@
                     (:some snapshot)
                       do (reset! *resync-attempted? false) (reset! *awaiting-snapshot? false)
                         reset! *store $ StorePayload :online snapshot
+                        notify-render!
                     (:none) &unit
                 (:err stage) (reject-server-data! stage)
             , &unit
@@ -172,14 +181,7 @@
                   , &newline $ match (nil->option server-errors)
                     (:none) |
                     (:some value) (str value)
-                do (remove-watch! *store :changes) (remove-watch! *states :changes) (clear-cache!) (render-app!)
-                  add-watch! *store :changes $ fn (store prev)
-                    hint-fn $ Fn StorePayload StorePayload $ -> Unit
-                    render-app!
-                  add-watch! *states :changes $ fn (states prev)
-                    hint-fn $ Fn (Map Tag respo.schema/StateValue) (Map Tag respo.schema/StateValue) (-> Unit)
-                    render-app!
-                  show-hud! |ok~ |Ok
+                do (clear-cache!) (render-app!) (show-hud! |ok~ |Ok)
             , &unit
           :examples $ []
           :schema $ quote $ Fn (-> Unit) (:features :io :js-ffi :state)
