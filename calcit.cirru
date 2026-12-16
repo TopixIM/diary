@@ -3545,7 +3545,7 @@
               :tags $ #{} :regression
             %{} 'TestEntry (:name |preserves-nominal-operation-payload)
               :code $ quote $ let
-                  original $ schema/Op :session/set-cursor $ %{} app.util/DateInfo (:year 2026) (:month 9) (:day 29)
+                  original $ schema/Op :session/set-cursor $ app.util/DateInfo :year 2026 :month 9 :day 29
                   op $ parse-client-op $ format-cirru-edn original
                 assert= original op
               :tags $ #{} :regression
