@@ -172,13 +172,13 @@
                 show-hud! $ js-cast hud! $ Fn String (JsNullish String) (-> Unit) (:features :js-ffi)
               if
                 or
-                  .some? $ nil->option client-errors
-                  .some? $ nil->option server-errors
+                  .some? $ js-nullish->option client-errors
+                  .some? $ js-nullish->option server-errors
                 show-hud! |error $ str
-                  match (nil->option client-errors)
+                  match (js-nullish->option client-errors)
                     (:none) |
                     (:some value) (str value)
-                  , &newline $ match (nil->option server-errors)
+                  , &newline $ match (js-nullish->option server-errors)
                     (:none) |
                     (:some value) (str value)
                 do (clear-cache!) (render-app!) (show-hud! |ok~ |Ok)
@@ -1541,11 +1541,12 @@
           :schema $ quote String
         'inline $ %{} 'CodeEntry (:doc |)
           :code $ quote $ defmacro inline (path)
-            read-file $ str |holidays/ path
+            let
+                full-path $ str |holidays/ path
+              quasiquote $ include-text ~full-path
           :examples $ []
           :schema $ quote $ Macro Syntax
-            -> $ Expr Dynamic
-            :capabilities :fs-read
+            -> $ Expr String
         'is-holiday? $ %{} 'CodeEntry (:doc |)
           :code $ quote $ defn is-holiday? (day)
             let
@@ -3292,7 +3293,7 @@
           :code $ quote $ defn get-backup-path! ()
             let
                 today $ get-native-today!
-              join-path calcit-dirname |backups
+              join-path $ [] calcit-dirname |backups
                 str $ :month today
                 str (:day today) |-snapshot.cirru
           :examples $ []
@@ -3956,18 +3957,9 @@
         'parse-stored-db-with-format $ %{} 'CodeEntry
           :doc "|Decode typed storage directly and mark data that required legacy normalization."
           :code $ quote $ defn parse-stored-db-with-format (text)
-            match (try-parse-cirru-edn-as text app.schema/Database)
-              (:ok data) (StoredDbFormat :typed data)
-              (:err _)
-                match (edn:parse text)
-                  (:ok edn-val)
-                    StoredDbFormat :legacy $ normalize-stored-db edn-val
-                  (:err _)
-                    match
-                      edn:parse $ strip-legacy-struct-headers text
-                      (:ok edn-val)
-                        StoredDbFormat :legacy $ normalize-stored-db edn-val
-                      (:err reason) (raise reason)
+            match (try-parse-stored-db-with-format text)
+              (:ok res) res
+              (:err reason) (raise reason)
           :examples $ []
           :schema $ quote $ Fn String (-> StoredDbFormat)
           :tests $ []
@@ -4019,13 +4011,201 @@
             -> text (&str:replace "|%{} 'Database " "|{} ") (&str:replace "|%{} 'DateInfo " "|{} ") (&str:replace "|%{} 'User " "|{} ") (&str:replace "|%{} 'Diary " "|{} ")
           :examples $ []
           :schema $ quote $ Fn String (-> String)
+        'try-edn-opt-num $ %{} 'CodeEntry (:doc |)
+          :code $ quote $ defn try-edn-opt-num (m key-name path)
+            match (edn-map-field m key-name)
+              (:none) (Result :ok None)
+              (:some v)
+                match v
+                  (:nil) (Result :ok None)
+                  (:number n)
+                    Result :ok $ Some n
+                  _ $ Result :err $ str path "|: expected optional number for :" key-name
+          :examples $ []
+          :schema $ quote $ Fn (Map EdnValue EdnValue) String String
+            -> $ Result (Option Number) String
+        'try-edn-opt-str $ %{} 'CodeEntry (:doc |)
+          :code $ quote $ defn try-edn-opt-str (m key-name path)
+            match (edn-map-field m key-name)
+              (:none) (Result :ok None)
+              (:some v)
+                match v
+                  (:nil) (Result :ok None)
+                  (:string s)
+                    Result :ok $ Some s
+                  _ $ Result :err $ str path "|: expected optional string for :" key-name
+          :examples $ []
+          :schema $ quote $ Fn (Map EdnValue EdnValue) String String
+            -> $ Result (Option String) String
+        'try-edn-opt-str-or $ %{} 'CodeEntry (:doc |)
+          :code $ quote $ defn try-edn-opt-str-or (m key-name default-val path)
+            match (edn-map-field m key-name)
+              (:none) (Result :ok default-val)
+              (:some v)
+                match v
+                  (:nil) (Result :ok default-val)
+                  (:string s) (Result :ok s)
+                  _ $ Result :err $ str path "|: expected string for :" key-name
+          :examples $ []
+          :schema $ quote $ Fn (Map EdnValue EdnValue) String String String
+            -> $ Result String String
+        'try-edn-req-num $ %{} 'CodeEntry (:doc |)
+          :code $ quote $ defn try-edn-req-num (m key-name path)
+            match (edn-map-field m key-name)
+              (:some v)
+                match v
+                  (:number n) (Result :ok n)
+                  _ $ Result :err $ str path "|: expected number for :" key-name
+              (:none)
+                Result :err $ str path "|: missing :" key-name
+          :examples $ []
+          :schema $ quote $ Fn (Map EdnValue EdnValue) String String
+            -> $ Result Number String
+        'try-edn-req-str $ %{} 'CodeEntry (:doc |)
+          :code $ quote $ defn try-edn-req-str (m key-name path)
+            match (edn-map-field m key-name)
+              (:some v)
+                match v
+                  (:string s) (Result :ok s)
+                  _ $ Result :err $ str path "|: expected string for :" key-name
+              (:none)
+                Result :err $ str path "|: missing :" key-name
+          :examples $ []
+          :schema $ quote $ Fn (Map EdnValue EdnValue) String String
+            -> $ Result String String
+        'try-normalize-stored-db $ %{} 'CodeEntry (:doc |)
+          :code $ quote $ defn try-normalize-stored-db (raw)
+            match raw
+              (:map db)
+                let?
+                    today $ match (edn-map-field db |today)
+                      (:some tv)
+                        match tv
+                          (:map tm)
+                            let?
+                                year $ try-edn-req-num tm |year |$.today
+                                month $ try-edn-req-num tm |month |$.today
+                                day $ try-edn-req-num tm |day |$.today
+                              Result :ok $ app.util/DateInfo :year year :month month :day day
+                          _ $ Result :err "|$.today: expected map"
+                      (:none) (Result :err "|$.today: missing")
+                    sessions-ok $ match (edn-map-field db |sessions)
+                      (:some sv)
+                        match sv
+                          (:map sm)
+                            &map:fold-kv sm (Result :ok &unit)
+                              fn (acc k _val)
+                                hint-fn $ Fn (Result Unit String) EdnValue EdnValue $ -> (Result Unit String)
+                                match acc
+                                  (:err e) (Result :err e)
+                                  (:ok _)
+                                    match k
+                                      (:number _) (Result :ok &unit)
+                                      _ $ Result :err "|$.sessions: expected number keys"
+                          _ $ Result :err "|$.sessions: expected map"
+                      (:none) (Result :err "|$.sessions: missing")
+                    users $ match (edn-map-field db |users)
+                      (:some uv)
+                        match uv
+                          (:map um)
+                            &map:fold-kv um
+                              Result :ok $ {}
+                              fn (acc k raw-user)
+                                hint-fn $ Fn
+                                  Result (Map String schema/User) String
+                                  , EdnValue EdnValue $ ->
+                                    Result (Map String schema/User) String
+                                match acc
+                                  (:err e) (Result :err e)
+                                  (:ok m-acc)
+                                    match k
+                                      (:string uid)
+                                        match raw-user
+                                          (:nil) (Result :ok m-acc)
+                                          (:map umap)
+                                            let?
+                                                diaries $ match (edn-map-field umap |diaries)
+                                                  (:none)
+                                                    Result :ok $ {}
+                                                  (:some dv)
+                                                    match dv
+                                                      (:nil)
+                                                        Result :ok $ {}
+                                                      (:map dm)
+                                                        &map:fold-kv dm
+                                                          Result :ok $ {}
+                                                          fn (dacc dk raw-diary)
+                                                            hint-fn $ Fn
+                                                              Result (Map String schema/Diary) String
+                                                              , EdnValue EdnValue $ ->
+                                                                Result (Map String schema/Diary) String
+                                                            match dacc
+                                                              (:err e) (Result :err e)
+                                                              (:ok dm-acc)
+                                                                match dk
+                                                                  (:string date)
+                                                                    match raw-diary
+                                                                      (:nil) (Result :ok dm-acc)
+                                                                      _ $ let?
+                                                                          diary $ try-normalize-stored-diary raw-diary
+                                                                        Result :ok $ &map:assoc dm-acc date diary
+                                                                  _ $ Result :err "|$.users.*.diaries: expected string key"
+                                                      _ $ Result :err "|$.users.*.diaries: expected map or nil"
+                                                name $ try-edn-req-str umap |name |$.users.*
+                                                id $ try-edn-req-str umap |id |$.users.*
+                                                nickname $ try-edn-req-str umap |nickname |$.users.*
+                                                password $ try-edn-req-str umap |password |$.users.*
+                                                avatar $ try-edn-opt-str umap |avatar |$.users.*
+                                              Result :ok $ &map:assoc m-acc uid $ schema/User :name name :id id :nickname nickname :password password :avatar avatar :diaries diaries
+                                          _ $ Result :err "|$.users.*: expected map or nil"
+                                      _ $ Result :err "|$.users: expected string key"
+                          _ $ Result :err "|$.users: expected map"
+                      (:none) (Result :err "|$.users: missing")
+                  Result :ok $ schema/Database :sessions ({}) :users users :today today
+              _ $ Result :err "|$: expected map"
+          :examples $ []
+          :schema $ quote $ Fn EdnValue
+            -> $ Result schema/Database String
+        'try-normalize-stored-diary $ %{} 'CodeEntry (:doc |)
+          :code $ quote $ defn try-normalize-stored-diary (raw)
+            match raw
+              (:map m)
+                let?
+                    food $ try-edn-opt-str-or m |food | |$.users.*.diaries.*
+                    sleep $ try-edn-opt-str-or m |sleep | |$.users.*.diaries.*
+                    mood $ try-edn-opt-str-or m |mood | |$.users.*.diaries.*
+                    place $ try-edn-opt-str-or m |place | |$.users.*.diaries.*
+                    highlight $ try-edn-opt-str-or m |highlight | |$.users.*.diaries.*
+                    met $ try-edn-opt-str-or m |met | |$.users.*.diaries.*
+                    exercise $ try-edn-opt-str-or m |exercise | |$.users.*.diaries.*
+                    pains $ try-edn-opt-str-or m |pains | |$.users.*.diaries.*
+                    text $ try-edn-opt-str-or m |text | |$.users.*.diaries.*
+                    date $ try-edn-opt-str m |date |$.users.*.diaries.*
+                    time $ try-edn-opt-num m |time |$.users.*.diaries.*
+                  Result :ok $ schema/Diary :food food :sleep sleep :mood mood :place place :highlight highlight :met met :exercise exercise :pains pains :text text :date date :time time
+              _ $ Result :err "|$.users.*.diaries.*: expected map"
+          :examples $ []
+          :schema $ quote $ Fn EdnValue
+            -> $ Result schema/Diary String
         'try-parse-stored-db-with-format $ %{} 'CodeEntry (:doc |)
           :code $ quote $ defn try-parse-stored-db-with-format (text)
-            try
-              Result :ok $ parse-stored-db-with-format text
-              fn (message)
-                hint-fn $ Fn String $ -> (Result StoredDbFormat String)
-                Result :err message
+            match (try-parse-cirru-edn-as text app.schema/Database)
+              (:ok data)
+                Result :ok $ StoredDbFormat :typed data
+              (:err _)
+                match (edn:parse text)
+                  (:ok edn-val)
+                    let?
+                        db $ try-normalize-stored-db edn-val
+                      Result :ok $ StoredDbFormat :legacy db
+                  (:err _)
+                    match
+                      edn:parse $ strip-legacy-struct-headers text
+                      (:ok edn-val)
+                        let?
+                            db $ try-normalize-stored-db edn-val
+                          Result :ok $ StoredDbFormat :legacy db
+                      (:err reason) (Result :err reason)
           :examples $ []
           :schema $ quote $ Fn String
             -> $ Result StoredDbFormat String
