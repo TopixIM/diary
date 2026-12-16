@@ -2517,7 +2517,7 @@
               :tags $ #{} :regression
             %{} 'TestEntry (:name |rejects-shape-length-and-element-errors)
               :code $ quote $ do
-                assert= (Result :err |Invalid-credentials) (try-decode-credentials nil)
+                assert= (Result :err |Invalid-credentials) (try-decode-credentials None)
                 assert= (Result :err |Invalid-credentials) (try-decode-credentials 42)
                 assert= (Result :err |Invalid-credentials) (try-decode-credentials |fixture-password)
                 assert= (Result :err |Invalid-credentials)
@@ -3913,16 +3913,8 @@
           :schema $ quote $ Fn EdnValue (-> schema/Database)
           :tests $ [] $ %{} 'TestEntry (:name |normalizes-empty-legacy-records)
             :code $ quote $ let
-                raw $ {}
-                  :sessions $ {}
-                  :today $ {} (:year 2026) (:month 9) (:day 29)
-                  :users $ {} (|empty-user nil)
-                    |user-1 $ {} (:name |user-1) (:id |user-1) (:nickname |User) (:password |secret) (:avatar nil)
-                      :diaries $ {} (|2026-09-28 nil)
-                        |2026-09-29 $ {} (:text |legacy-entry) (:date |2026-09-29) (:time 123)
-                        |2026-09-30 $ {} (:text |no-time) (:date nil) (:time nil)
-                    |user-2 $ {} (:name |user-2) (:id |user-2) (:nickname |User) (:password |secret) (:avatar nil) (:diaries nil)
-                db $ parse-stored-db $ format-cirru-edn raw
+                raw-text "|{} (:sessions $ {}) (:today $ {} (:year 2026) (:month 9) (:day 29)) (:users $ {} (|empty-user nil) (|user-1 $ {} (:name |user-1) (:id |user-1) (:nickname |User) (:password |secret) (:avatar nil) (:diaries $ {} (|2026-09-28 nil) (|2026-09-29 $ {} (:text |legacy-entry) (:date |2026-09-29) (:time 123)) (|2026-09-30 $ {} (:text |no-time) (:date nil) (:time nil)))) (|user-2 $ {} (:name |user-2) (:id |user-2) (:nickname |User) (:password |secret) (:avatar nil) (:diaries nil)))"
+                db $ parse-stored-db raw-text
                 user $ .unwrap $ &map:get (:users db) |user-1
                 diaries $ :diaries user
                 diary $ .unwrap $ &map:get diaries |2026-09-29
