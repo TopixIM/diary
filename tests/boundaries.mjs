@@ -1,6 +1,6 @@
 import { execFileSync } from "node:child_process";
 import assert from "node:assert/strict";
-import { copyFile, mkdir, mkdtemp, readFile, rm, symlink } from "node:fs/promises";
+import { copyFile, cp, mkdir, mkdtemp, readFile, rm, symlink } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
@@ -38,6 +38,7 @@ try {
   const snapshot = join(fixtures, "calcit.cirru");
   await copyFile("calcit.cirru", snapshot);
   await copyFile("deps.cirru", join(fixtures, "deps.cirru"));
+  await cp("holidays", join(fixtures, "holidays"), { recursive: true });
   await mkdir(join(fixtures, ".calcit"));
   await symlink(resolve(".calcit/modules"), join(fixtures, ".calcit/modules"), "dir");
   await symlink(resolve("node_modules"), join(fixtures, "node_modules"), "dir");
@@ -54,6 +55,20 @@ try {
     ["app.client-state", ["try-client-patch", "try-client-message"]],
     ["app.comp.container", ["checked-child-states"]],
   ];
+  const rewriteTryForJsReplay = (node) => {
+    if (!Array.isArray(node)) return node;
+    if (node[0] === "try" && node.length === 3) {
+      const body = rewriteTryForJsReplay(node[1]);
+      const handler = rewriteTryForJsReplay(node[2]);
+      return [
+        "match",
+        ["try-js", body],
+        [[":ok", "__replay_ok"], "__replay_ok"],
+        [[":err", "__replay_err"], [handler, "__replay_err"]],
+      ];
+    }
+    return node.map(rewriteTryForJsReplay);
+  };
   const operations = [];
   let count = 0;
   for (const [namespace, definitions] of groups) {
@@ -63,14 +78,14 @@ try {
       if (response.diagnostics.length || !response.data.tests.length) {
         throw new Error(`Missing checked boundary tests: ${namespace}/${name}`);
       }
-      return response.data.tests.map((test) => test.code);
+      return response.data.tests.map((test) => rewriteTryForJsReplay(test.code));
     });
     count += trees.length;
     operations.push(
       ["edit", "def", `${namespace}/replay-boundaries!`, "--input-format", "json-ast", "--code",
         JSON.stringify(["defn", "replay-boundaries!", [], ...trees, "&unit"])],
       ["edit", "schema", `${namespace}/replay-boundaries!`, "--input-format", "json-ast", "--code",
-        JSON.stringify(["Fn", ["->", "Unit"]])],
+        JSON.stringify(["Fn", ["->", "Unit"], [":features", ":js-ffi"]])],
     );
   }
   const revision = JSON.parse(run("query", "config", "--format", "json")).revision;
@@ -78,7 +93,7 @@ try {
     ["edit", "def", "app.storage/replay-storage-tests!", "--input-format", "json-ast", "--code",
       JSON.stringify(["defn", "replay-storage-tests!", [], ...groups.map(([namespace]) => [`${namespace}/replay-boundaries!`]), "&unit"])],
     ["edit", "schema", "app.storage/replay-storage-tests!", "--input-format", "json-ast", "--code",
-      JSON.stringify(["Fn", ["->", "Unit"]])],
+      JSON.stringify(["Fn", ["->", "Unit"], [":features", ":js-ffi"]])],
     ["config", "set", "init-fn", "app.storage/replay-storage-tests!"],
     ["config", "set", "reload-fn", "app.storage/replay-storage-tests!"],
   );
