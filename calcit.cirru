@@ -809,9 +809,10 @@
             div
               {} $ :style $ {} (:flex-shrink 0)
               let
-                  plugin $ use-prompt (>> states :food)
+                  plugin $ use-prompt-with (>> states :food)
                     {} (:text "|What have you eaten:")
                       :initial $ :food diary
+                    fn (cursor state) (schema/ClientOp :states cursor state)
                 div
                   {} $ :class-name css-record-layout
                   comp-guide "|What did you eat?"
@@ -825,9 +826,10 @@
                         d! $ app.schema/ClientOp :diary/change $ app.schema/DiaryChange :field :food :date date :data data
                   .render plugin
               let
-                  plugin $ use-prompt (>> states :sleep)
+                  plugin $ use-prompt-with (>> states :sleep)
                     {} (:text "|How did you sleep:")
                       :initial $ :sleep diary
+                    fn (cursor state) (schema/ClientOp :states cursor state)
                 div
                   {} $ :class-name css-record-layout
                   comp-guide "|How did you sleep?"
@@ -841,9 +843,10 @@
                         d! $ app.schema/ClientOp :diary/change $ app.schema/DiaryChange :field :sleep :date date :data data
                   .render plugin
               let
-                  plugin $ use-prompt (>> states :mood)
+                  plugin $ use-prompt-with (>> states :mood)
                     {} (:text "|What's the feelings today:")
                       :initial $ :mood diary
+                    fn (cursor state) (schema/ClientOp :states cursor state)
                 div
                   {} (:class-name css-record-layout)
                     :style $ merge $ {} (:align-items :start)
@@ -858,9 +861,10 @@
                         d! $ app.schema/ClientOp :diary/change $ app.schema/DiaryChange :field :mood :date date :data data
                   .render plugin
               let
-                  plugin $ use-prompt (>> states :place)
+                  plugin $ use-prompt-with (>> states :place)
                     {} (:text "|Where have you been today:")
                       :initial $ :place diary
+                    fn (cursor state) (schema/ClientOp :states cursor state)
                 div
                   {} (:class-name css-record-layout)
                     :style $ {} $ :align-items :center
@@ -875,9 +879,10 @@
                         d! $ app.schema/ClientOp :diary/change $ app.schema/DiaryChange :field :place :date date :data data
                   .render plugin
               let
-                  plugin $ use-prompt (>> states :highlight)
+                  plugin $ use-prompt-with (>> states :highlight)
                     {} (:text "|Highlights of this day:")
                       :initial $ :highlight diary
+                    fn (cursor state) (schema/ClientOp :states cursor state)
                 div
                   {} (:class-name css-record-layout)
                     :style $ {} $ :align-items :center
@@ -892,9 +897,10 @@
                         d! $ app.schema/ClientOp :diary/change $ app.schema/DiaryChange :field :highlight :date date :data data
                   .render plugin
               let
-                  plugin $ use-prompt (>> states :met)
+                  plugin $ use-prompt-with (>> states :met)
                     {} (:text "|Met with people:")
                       :initial $ :met diary
+                    fn (cursor state) (schema/ClientOp :states cursor state)
                 div
                   {} (:class-name css-record-layout)
                     :style $ {} $ :align-items :center
@@ -909,9 +915,10 @@
                         d! $ app.schema/ClientOp :diary/change $ app.schema/DiaryChange :field :met :date date :data data
                   .render plugin
               let
-                  plugin $ use-prompt (>> states :exercise)
+                  plugin $ use-prompt-with (>> states :exercise)
                     {} (:text "|Performed exercises:")
                       :initial $ :exercise diary
+                    fn (cursor state) (schema/ClientOp :states cursor state)
                 div
                   {} (:class-name css-record-layout)
                     :style $ {} $ :align-items :center
@@ -926,9 +933,10 @@
                         d! $ app.schema/ClientOp :diary/change $ app.schema/DiaryChange :field :exercise :date date :data data
                   .render plugin
               let
-                  plugin $ use-prompt (>> states :pains)
+                  plugin $ use-prompt-with (>> states :pains)
                     {} (:text |Pains:)
                       :initial $ :pains diary
+                    fn (cursor state) (schema/ClientOp :states cursor state)
                 div
                   {} (:class-name css-record-layout)
                     :style $ {} $ :align-items :center
@@ -994,7 +1002,7 @@
             app.util :refer $ format-to-date
             app.comp.empty :refer $ comp-empty
             clojure.string :as string
-            respo-alerts.core :refer $ use-prompt
+            respo-alerts.core :refer $ use-prompt-with
     'app.comp.empty $ %{} 'FileEntry
       :defs $ {} $ 'comp-empty
         %{} 'CodeEntry (:doc |)
@@ -3028,9 +3036,7 @@
           :schema $ quote $ Ref (cumulo-reel.core/ReelState schema/Database)
         '*reel $ %{} 'CodeEntry (:doc |)
           :code $ quote $ defref *reel
-            %{} cumulo-reel.core/ReelState (:base @*initial-db) (:db @*initial-db)
-              :records $ []
-              :merged? false
+            cumulo-reel.core/ReelState :base @*initial-db :db @*initial-db :records ([]) :merged? false
           :examples $ []
           :schema $ quote $ Ref (cumulo-reel.core/ReelState schema/Database)
         'check-today! $ %{} 'CodeEntry (:doc |)
@@ -3042,7 +3048,7 @@
               when
                 not= today $ :today db
                 println "|A new day:" today
-                dispatch! (:: :today today) -1
+                dispatch! (schema/Op :today today) -1
             , &unit
           :examples $ []
           :schema $ quote $ Fn (-> Unit) (:features :io :state)
@@ -3648,7 +3654,7 @@
                 match data
                   (:connect sid)
                     do (swap! *client-caches &map:dissoc sid)
-                      dispatch! (:: :session/connect) sid
+                      dispatch! (schema/Op :session/connect) sid
                       println "|New client."
                   (:message sid msg)
                     let
@@ -3656,7 +3662,7 @@
                       dispatch! action sid
                   (:disconnect sid)
                     do (println "|Client closed!") (swap! *client-caches &map:dissoc sid)
-                      dispatch! (:: :session/disconnect) sid
+                      dispatch! (schema/Op :session/disconnect) sid
                   _ $ eprintln "|unknown data:" data
                 , &unit
             , &unit
