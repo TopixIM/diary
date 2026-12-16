@@ -2263,7 +2263,7 @@
                       fn (message)
                         hint-fn $ Fn String $ -> Tag
                         , :rejected
-                do (expect-rejected nil) (expect-rejected :user/log-out)
+                do (expect-rejected None) (expect-rejected :user/log-out)
                   expect-rejected $ Op :user/log-out
                   expect-rejected $ Op :session/set-cursor $ app.util/DateInfo :year 2024 :month 1 :day 1
             %{} 'TestEntry (:name |preserves-all-business-payload-families)
@@ -4088,9 +4088,6 @@
             %{} 'TestEntry (:name |reports-container-and-deep-diary-paths)
               :code $ quote $ let
                   today $ {} (:year 2026) (:month 9) (:day 30)
-                  user $ {} (:name |fixture-user) (:id |fixture-user) (:nickname |Fixture) (:password |fixture-password) (:avatar nil)
-                    :diaries $ {} $ |2026-09-30
-                      {} (:food 42) (:text |fixture-text)
                   cases $ []
                     [] |sessions $ format-cirru-edn $ {} (:sessions |invalid)
                       :users $ {}
@@ -4099,10 +4096,7 @@
                       :sessions $ {}
                       :users 42
                       :today today
-                    [] |food $ format-cirru-edn $ {}
-                      :sessions $ {}
-                      :users $ {} $ |fixture-user user
-                      :today today
+                    [] |food "|{} (:sessions $ {}) (:today $ {} (:year 2026) (:month 9) (:day 30)) (:users $ {} $ |fixture-user $ {} (:name |fixture-user) (:id |fixture-user) (:nickname |Fixture) (:password |fixture-password) (:avatar nil) (:diaries $ {} $ |2026-09-30 $ {} (:food 42) (:text |fixture-text)))"
                 each cases $ fn (entry)
                   let
                       field $ -> (entry .get 0) (.unwrap)
