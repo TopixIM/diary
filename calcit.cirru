@@ -374,7 +374,7 @@
                   base-store $ schema/ClientStore :logged-in? false :reel-length 0 :count 1 :color |#123456 :router r :today today :session s :user None :diary None
                   raw-twig $ schema/client-store->twig-val base-store
                   ops-of $ fn (changes)
-                    hint-fn $ Fn (List TwigChange)
+                    fn-type $ Fn (List TwigChange)
                       -> $ List EdnValue
                     match
                       .unwrap $ edn:parse $ recollect.edn-diff/format-patch-frame changes
@@ -473,7 +473,7 @@
             let
                 child $ >> states key
               &map:fold-kv child child $ fn (acc k _)
-                hint-fn $ Fn respo.schema/States respo.schema/StateValue respo.schema/StateValue $ -> respo.schema/States
+                fn-type $ Fn respo.schema/States respo.schema/StateValue respo.schema/StateValue $ -> respo.schema/States
                 match k
                   (Tag _) acc
                   _ $ raise |Expected-tag-state-key
@@ -559,7 +559,7 @@
                             to-respo-messages $ :messages session
                             {}
                             fn (info d!)
-                              hint-fn $ Fn (Map Tag respo-message.schema/MessageField)
+                              fn-type $ Fn (Map Tag respo-message.schema/MessageField)
                                 Fn schema/ClientOp $ -> Unit
                                 -> Unit
                               match
@@ -580,7 +580,7 @@
                 {}
                   :style $ {} $ :cursor :pointer
                   :on-click $ fn (e d!)
-                    hint-fn $ Fn respo.schema/RespoEvent
+                    fn-type $ Fn respo.schema/RespoEvent
                       Fn schema/ClientOp $ -> Unit
                       -> Unit
                     d! $ app.schema/ClientOp :effect/connect
@@ -676,7 +676,7 @@
                 {} $ :style $ {} (:padding "|16px 0")
                 button $ {} (:class-name css/button-primary) (:inner-text |Copy)
                   :on-click $ fn (e d!)
-                    hint-fn $ Fn respo.schema/RespoEvent
+                    fn-type $ Fn respo.schema/RespoEvent
                       Fn app.schema/ClientOp $ -> Unit
                       -> Unit
                     let
@@ -751,7 +751,7 @@
                         button $ {} (:class-name css/button) (:inner-text "|Like last day")
                           :style $ {} $ :margin-left 16
                           :on-click $ fn (e d!)
-                            hint-fn $ Fn respo.schema/RespoEvent
+                            fn-type $ Fn respo.schema/RespoEvent
                               Fn schema/ClientOp $ -> Unit
                               -> Unit
                             d! $ app.schema/ClientOp :diary/copy-yesterday $ app.schema/CopyYesterday :date-info date-info
@@ -760,7 +760,7 @@
                         button $ {} (:class-name css/button-primary) (:inner-text |Save)
                           :style $ {} $ :margin-left 16
                           :on-click $ fn (e d!)
-                            hint-fn $ Fn respo.schema/RespoEvent
+                            fn-type $ Fn respo.schema/RespoEvent
                               Fn schema/ClientOp $ -> Unit
                               -> Unit
                             when
@@ -778,7 +778,7 @@
                           {} (:class-name css/link)
                             :style $ {} $ :margin-left 16
                             :on-click $ fn (e d!)
-                              hint-fn $ Fn respo.schema/RespoEvent
+                              fn-type $ Fn respo.schema/RespoEvent
                                 Fn schema/ClientOp $ -> Unit
                                 -> Unit
                               d! $ app.schema/ClientOp :states cursor None
@@ -789,7 +789,7 @@
                     :class-name $ str-spaced css/flex css/textarea
                     :style $ {} (:min-height 320) (:flex-shrink 0)
                     :on-input $ fn (e d!)
-                      hint-fn $ Fn respo.schema/RespoEvent
+                      fn-type $ Fn respo.schema/RespoEvent
                         Fn schema/ClientOp $ -> Unit
                         -> Unit
                       d! $ app.schema/ClientOp :states cursor $ assoc state :text
@@ -818,11 +818,11 @@
                   comp-guide "|What did you eat?"
                   render-content (:food diary)
                     fn (e d!)
-                      hint-fn $ Fn respo.schema/RespoEvent
+                      fn-type $ Fn respo.schema/RespoEvent
                         Fn schema/ClientOp $ -> Unit
                         -> Unit
                       .show plugin d! $ fn (data)
-                        hint-fn $ Fn String $ -> Unit
+                        fn-type $ Fn String $ -> Unit
                         d! $ app.schema/ClientOp :diary/change $ app.schema/DiaryChange :field :food :date date :data data
                   .render plugin
               let
@@ -835,11 +835,11 @@
                   comp-guide "|How did you sleep?"
                   render-content (:sleep diary)
                     fn (e d!)
-                      hint-fn $ Fn respo.schema/RespoEvent
+                      fn-type $ Fn respo.schema/RespoEvent
                         Fn schema/ClientOp $ -> Unit
                         -> Unit
                       .show plugin d! $ fn (data)
-                        hint-fn $ Fn String $ -> Unit
+                        fn-type $ Fn String $ -> Unit
                         d! $ app.schema/ClientOp :diary/change $ app.schema/DiaryChange :field :sleep :date date :data data
                   .render plugin
               let
@@ -853,11 +853,11 @@
                   comp-guide "|How you feel?"
                   render-content (:mood diary)
                     fn (e d!)
-                      hint-fn $ Fn respo.schema/RespoEvent
+                      fn-type $ Fn respo.schema/RespoEvent
                         Fn schema/ClientOp $ -> Unit
                         -> Unit
                       .show plugin d! $ fn (data)
-                        hint-fn $ Fn String $ -> Unit
+                        fn-type $ Fn String $ -> Unit
                         d! $ app.schema/ClientOp :diary/change $ app.schema/DiaryChange :field :mood :date date :data data
                   .render plugin
               let
@@ -871,11 +871,11 @@
                   comp-guide "|Where you went?"
                   render-content (:place diary)
                     fn (e d!)
-                      hint-fn $ Fn respo.schema/RespoEvent
+                      fn-type $ Fn respo.schema/RespoEvent
                         Fn schema/ClientOp $ -> Unit
                         -> Unit
                       .show plugin d! $ fn (data)
-                        hint-fn $ Fn String $ -> Unit
+                        fn-type $ Fn String $ -> Unit
                         d! $ app.schema/ClientOp :diary/change $ app.schema/DiaryChange :field :place :date date :data data
                   .render plugin
               let
@@ -889,11 +889,11 @@
                   comp-guide "|What's the highlights?"
                   render-content (:highlight diary)
                     fn (e d!)
-                      hint-fn $ Fn respo.schema/RespoEvent
+                      fn-type $ Fn respo.schema/RespoEvent
                         Fn schema/ClientOp $ -> Unit
                         -> Unit
                       .show plugin d! $ fn (data)
-                        hint-fn $ Fn String $ -> Unit
+                        fn-type $ Fn String $ -> Unit
                         d! $ app.schema/ClientOp :diary/change $ app.schema/DiaryChange :field :highlight :date date :data data
                   .render plugin
               let
@@ -907,11 +907,11 @@
                   comp-guide "|People met?"
                   render-content (:met diary)
                     fn (e d!)
-                      hint-fn $ Fn respo.schema/RespoEvent
+                      fn-type $ Fn respo.schema/RespoEvent
                         Fn schema/ClientOp $ -> Unit
                         -> Unit
                       .show plugin d! $ fn (data)
-                        hint-fn $ Fn String $ -> Unit
+                        fn-type $ Fn String $ -> Unit
                         d! $ app.schema/ClientOp :diary/change $ app.schema/DiaryChange :field :met :date date :data data
                   .render plugin
               let
@@ -925,11 +925,11 @@
                   comp-guide |Exercises?
                   render-content (:exercise diary)
                     fn (e d!)
-                      hint-fn $ Fn respo.schema/RespoEvent
+                      fn-type $ Fn respo.schema/RespoEvent
                         Fn schema/ClientOp $ -> Unit
                         -> Unit
                       .show plugin d! $ fn (data)
-                        hint-fn $ Fn String $ -> Unit
+                        fn-type $ Fn String $ -> Unit
                         d! $ app.schema/ClientOp :diary/change $ app.schema/DiaryChange :field :exercise :date date :data data
                   .render plugin
               let
@@ -943,11 +943,11 @@
                   comp-guide |Pains?
                   render-content (:pains diary)
                     fn (e d!)
-                      hint-fn $ Fn respo.schema/RespoEvent
+                      fn-type $ Fn respo.schema/RespoEvent
                         Fn schema/ClientOp $ -> Unit
                         -> Unit
                       .show plugin d! $ fn (data)
-                        hint-fn $ Fn String $ -> Unit
+                        fn-type $ Fn String $ -> Unit
                         d! $ app.schema/ClientOp :diary/change $ app.schema/DiaryChange :field :pains :date date :data data
                   .render plugin
           :examples $ []
@@ -1050,7 +1050,7 @@
                       input $ {} (:placeholder |Username) (:class-name css/input)
                         :value $ :username state
                         :on-input $ fn (e d!)
-                          hint-fn $ Fn respo.schema/RespoEvent
+                          fn-type $ Fn respo.schema/RespoEvent
                             Fn schema/ClientOp $ -> Unit
                             -> Unit
                           d! $ app.schema/ClientOp :states cursor $ assoc state :username
@@ -1060,7 +1060,7 @@
                       input $ {} (:placeholder |Password) (:class-name css/input)
                         :value $ :password state
                         :on-input $ fn (e d!)
-                          hint-fn $ Fn respo.schema/RespoEvent
+                          fn-type $ Fn respo.schema/RespoEvent
                             Fn schema/ClientOp $ -> Unit
                             -> Unit
                           d! $ app.schema/ClientOp :states cursor $ assoc state :password
@@ -1088,7 +1088,7 @@
         'on-submit $ %{} 'CodeEntry (:doc |)
           :code $ quote $ defn on-submit (username password signup?)
             fn (_event dispatch!)
-              hint-fn $ Fn respo.schema/RespoEvent
+              fn-type $ Fn respo.schema/RespoEvent
                 Fn schema/ClientOp $ -> Unit
                 -> Unit
               dispatch! $ if signup?
@@ -1109,13 +1109,13 @@
               :code $ quote $ let
                   recorded $ ref |
                   deliver $ fn (op)
-                    hint-fn $ Fn schema/ClientOp $ -> Unit
+                    fn-type $ Fn schema/ClientOp $ -> Unit
                     reset! recorded $ format-cirru-edn op
                     , &unit
                   handler $ on-submit |fixture-user |fixture-password false
                   event $
                     fn ()
-                      hint-fn $ Fn (-> respo.schema/RespoEvent) (:features :js-ffi)
+                      fn-type $ Fn (-> respo.schema/RespoEvent) (:features :js-ffi)
                       respo.util.format/event->edn $ js-cast (calcit.js/new js/Event |click) 'respo.dom/DomEvent
                   result $ handler event deliver
                 assert= &unit result
@@ -1127,13 +1127,13 @@
               :code $ quote $ let
                   recorded $ ref |
                   deliver $ fn (op)
-                    hint-fn $ Fn schema/ClientOp $ -> Unit
+                    fn-type $ Fn schema/ClientOp $ -> Unit
                     reset! recorded $ format-cirru-edn op
                     , &unit
                   handler $ on-submit |fixture-user |fixture-password true
                   event $
                     fn ()
-                      hint-fn $ Fn (-> respo.schema/RespoEvent) (:features :js-ffi)
+                      fn-type $ Fn (-> respo.schema/RespoEvent) (:features :js-ffi)
                       respo.util.format/event->edn $ js-cast (calcit.js/new js/Event |click) 'respo.dom/DomEvent
                   result $ handler event deliver
                 assert= &unit result
@@ -1248,7 +1248,7 @@
                       assoc day-style :border-bottom $ str "|4px solid " $ hsl 200 80 80
                       , day-style
                   :on-click $ fn (e d!)
-                    hint-fn $ Fn respo.schema/RespoEvent
+                    fn-type $ Fn respo.schema/RespoEvent
                       Fn app.schema/ClientOp $ -> Unit
                       -> Unit
                     d! $ app.schema/ClientOp :session/set-cursor $ app.util/DateInfo :year (this-day :year) :month (this-day :month) :day (this-day :day)
@@ -1326,7 +1326,7 @@
                   button
                     {} (:class-name css/button)
                       :on-click $ fn (e d!)
-                        hint-fn $ Fn respo.schema/RespoEvent
+                        fn-type $ Fn respo.schema/RespoEvent
                           Fn app.schema/ClientOp $ -> Unit
                           -> Unit
                         d! $ app.schema/ClientOp :router/change $ app.schema/Router :name :diary :data None
@@ -1335,7 +1335,7 @@
                   button
                     {} (:class-name css/button-primary)
                       :on-click $ fn (e d!)
-                        hint-fn $ Fn respo.schema/RespoEvent
+                        fn-type $ Fn respo.schema/RespoEvent
                           Fn app.schema/ClientOp $ -> Unit
                           -> Unit
                         d! $ app.schema/ClientOp :router/change $ app.schema/Router :name :diary :data None
@@ -1376,7 +1376,7 @@
                       a
                         {} (:class-name css-month-switch)
                           :on-click $ fn (e d!)
-                            hint-fn $ Fn respo.schema/RespoEvent
+                            fn-type $ Fn respo.schema/RespoEvent
                               Fn app.schema/ClientOp $ -> Unit
                               -> Unit
                             on-change-month! cursor -1 d!
@@ -1385,7 +1385,7 @@
                       a
                         {} (:class-name css-month-switch)
                           :on-click $ fn (e d!)
-                            hint-fn $ Fn respo.schema/RespoEvent
+                            fn-type $ Fn respo.schema/RespoEvent
                               Fn app.schema/ClientOp $ -> Unit
                               -> Unit
                             on-change-month! cursor 1 d!
@@ -1424,7 +1424,7 @@
                     [] n $ span $ {} (:inner-text n)
                       :class-name $ str-spaced css/center css-month-entry
                       :on-click $ fn (e d!)
-                        hint-fn $ Fn respo.schema/RespoEvent
+                        fn-type $ Fn respo.schema/RespoEvent
                           Fn app.schema/ClientOp $ -> Unit
                           -> Unit
                         d! $ app.schema/ClientOp :session/merge-cursor $ app.schema/CursorPatch :year None :month (Some n) :day None
@@ -1432,55 +1432,55 @@
                 {} $ :class-name css/row-middle
                 span $ {} (:inner-text |2026) (:class-name css-year-entry)
                   :on-click $ fn (e d!)
-                    hint-fn $ Fn respo.schema/RespoEvent
+                    fn-type $ Fn respo.schema/RespoEvent
                       Fn app.schema/ClientOp $ -> Unit
                       -> Unit
                     d! $ app.schema/ClientOp :session/merge-cursor $ app.schema/CursorPatch :year (Some 2026) :month None :day None
                 span $ {} (:inner-text |2025) (:class-name css-year-entry)
                   :on-click $ fn (e d!)
-                    hint-fn $ Fn respo.schema/RespoEvent
+                    fn-type $ Fn respo.schema/RespoEvent
                       Fn app.schema/ClientOp $ -> Unit
                       -> Unit
                     d! $ app.schema/ClientOp :session/merge-cursor $ app.schema/CursorPatch :year (Some 2025) :month None :day None
                 span $ {} (:inner-text |2024) (:class-name css-year-entry)
                   :on-click $ fn (e d!)
-                    hint-fn $ Fn respo.schema/RespoEvent
+                    fn-type $ Fn respo.schema/RespoEvent
                       Fn app.schema/ClientOp $ -> Unit
                       -> Unit
                     d! $ app.schema/ClientOp :session/merge-cursor $ app.schema/CursorPatch :year (Some 2024) :month None :day None
                 span $ {} (:inner-text |2023) (:class-name css-year-entry)
                   :on-click $ fn (e d!)
-                    hint-fn $ Fn respo.schema/RespoEvent
+                    fn-type $ Fn respo.schema/RespoEvent
                       Fn app.schema/ClientOp $ -> Unit
                       -> Unit
                     d! $ app.schema/ClientOp :session/merge-cursor $ app.schema/CursorPatch :year (Some 2023) :month None :day None
                 span $ {} (:inner-text |2022) (:class-name css-year-entry)
                   :on-click $ fn (e d!)
-                    hint-fn $ Fn respo.schema/RespoEvent
+                    fn-type $ Fn respo.schema/RespoEvent
                       Fn app.schema/ClientOp $ -> Unit
                       -> Unit
                     d! $ app.schema/ClientOp :session/merge-cursor $ app.schema/CursorPatch :year (Some 2022) :month None :day None
                 span $ {} (:inner-text |2021) (:class-name css-year-entry)
                   :on-click $ fn (e d!)
-                    hint-fn $ Fn respo.schema/RespoEvent
+                    fn-type $ Fn respo.schema/RespoEvent
                       Fn app.schema/ClientOp $ -> Unit
                       -> Unit
                     d! $ app.schema/ClientOp :session/merge-cursor $ app.schema/CursorPatch :year (Some 2021) :month None :day None
                 span $ {} (:inner-text |2020) (:class-name css-year-entry)
                   :on-click $ fn (e d!)
-                    hint-fn $ Fn respo.schema/RespoEvent
+                    fn-type $ Fn respo.schema/RespoEvent
                       Fn app.schema/ClientOp $ -> Unit
                       -> Unit
                     d! $ app.schema/ClientOp :session/merge-cursor $ app.schema/CursorPatch :year (Some 2020) :month None :day None
                 span $ {} (:inner-text |2019) (:class-name css-year-entry)
                   :on-click $ fn (e d!)
-                    hint-fn $ Fn respo.schema/RespoEvent
+                    fn-type $ Fn respo.schema/RespoEvent
                       Fn app.schema/ClientOp $ -> Unit
                       -> Unit
                     d! $ app.schema/ClientOp :session/merge-cursor $ app.schema/CursorPatch :year (Some 2019) :month None :day None
                 span $ {} (:inner-text |2018) (:class-name css-year-entry)
                   :on-click $ fn (e d!)
-                    hint-fn $ Fn respo.schema/RespoEvent
+                    fn-type $ Fn respo.schema/RespoEvent
                       Fn app.schema/ClientOp $ -> Unit
                       -> Unit
                     d! $ app.schema/ClientOp :session/merge-cursor $ app.schema/CursorPatch :year (Some 2018) :month None :day None
@@ -1617,7 +1617,7 @@
               :code $ quote $ let
                   calls $ ref 0
                   dispatch! $ fn (op)
-                    hint-fn $ Fn app.schema/ClientOp $ -> Unit
+                    fn-type $ Fn app.schema/ClientOp $ -> Unit
                     assert=
                       app.schema/ClientOp :session/set-cursor $ app.util/DateInfo :year 2023 :month 12 :day 15
                       app.schema/decode-client-dispatch-op op
@@ -1629,7 +1629,7 @@
               :code $ quote $ let
                   calls $ ref 0
                   dispatch! $ fn (op)
-                    hint-fn $ Fn app.schema/ClientOp $ -> Unit
+                    fn-type $ Fn app.schema/ClientOp $ -> Unit
                     assert=
                       app.schema/ClientOp :session/set-cursor $ app.util/DateInfo :year 2025 :month 1 :day 15
                       app.schema/decode-client-dispatch-op op
@@ -1641,7 +1641,7 @@
               :code $ quote $ let
                   calls $ ref 0
                   dispatch! $ fn (op)
-                    hint-fn $ Fn app.schema/ClientOp $ -> Unit
+                    fn-type $ Fn app.schema/ClientOp $ -> Unit
                     assert=
                       app.schema/ClientOp :session/set-cursor $ app.util/DateInfo :year 2024 :month 2 :day 29
                       app.schema/decode-client-dispatch-op op
@@ -1653,7 +1653,7 @@
               :code $ quote $ let
                   calls $ ref 0
                   dispatch! $ fn (op)
-                    hint-fn $ Fn app.schema/ClientOp $ -> Unit
+                    fn-type $ Fn app.schema/ClientOp $ -> Unit
                     assert=
                       app.schema/ClientOp :session/set-cursor $ app.util/DateInfo :year 2024 :month 6 :day 12
                       app.schema/decode-client-dispatch-op op
@@ -1668,7 +1668,7 @@
                 match edn-val
                   (:list items)
                     map items $ fn (item)
-                      hint-fn $ Fn EdnValue $ -> HolidayEntry
+                      fn-type $ Fn EdnValue $ -> HolidayEntry
                       match item
                         (:map m)
                           let
@@ -1679,7 +1679,7 @@
                                     (:set ds)
                                       foldl (.to-list ds) (#{})
                                         fn (acc d)
-                                          hint-fn $ Fn (Set String) EdnValue $ -> (Set String)
+                                          fn-type $ Fn (Set String) EdnValue $ -> (Set String)
                                           match d
                                             (:string s) (include acc s)
                                             _ $ raise "|failed to decode holiday data: expected string day"
@@ -1817,7 +1817,7 @@
         'on-navigate $ %{} 'CodeEntry (:doc |)
           :code $ quote $ defn on-navigate (route)
             fn (event dispatch!)
-              hint-fn $ Fn NavEvent
+              fn-type $ Fn NavEvent
                 Fn app.schema/ClientOp $ -> Unit
                 -> Unit
               dispatch! $ app.schema/ClientOp :router/change $ app.schema/Router :name route :data None
@@ -1832,7 +1832,7 @@
                   recorded $ ref |
                   calls $ ref 0
                   dispatch! $ fn (op)
-                    hint-fn $ Fn app.schema/ClientOp $ -> Unit
+                    fn-type $ Fn app.schema/ClientOp $ -> Unit
                     reset! recorded $ format-cirru-edn op
                     swap! calls inc
                     , &unit
@@ -1847,7 +1847,7 @@
                   recorded $ ref |
                   calls $ ref 0
                   dispatch! $ fn (op)
-                    hint-fn $ Fn app.schema/ClientOp $ -> Unit
+                    fn-type $ Fn app.schema/ClientOp $ -> Unit
                     reset! recorded $ format-cirru-edn op
                     swap! calls inc
                     , &unit
@@ -1862,7 +1862,7 @@
                   recorded $ ref |
                   calls $ ref 0
                   dispatch! $ fn (op)
-                    hint-fn $ Fn app.schema/ClientOp $ -> Unit
+                    fn-type $ Fn app.schema/ClientOp $ -> Unit
                     reset! recorded $ format-cirru-edn op
                     swap! calls inc
                     , &unit
@@ -1900,7 +1900,7 @@
                 respo.core/keyed->
                   {} $ :class-name css/row
                   map-list-kv members $ fn (id nickname)
-                    hint-fn $ Fn Number String $ -> respo.schema/ChildPair
+                    fn-type $ Fn Number String $ -> respo.schema/ChildPair
                     respo.core/keyed-element id $ div
                       {} $ :class-name css-member-label
                       <> nickname
@@ -1910,7 +1910,7 @@
                   {} (:class-name css/button)
                     :style $ {} (:color :red) (:border-color :red)
                     :on-click $ fn (e d!)
-                      hint-fn $ Fn respo.schema/RespoEvent
+                      fn-type $ Fn respo.schema/RespoEvent
                         Fn schema/ClientOp $ -> Unit
                         -> Unit
                       d! $ app.schema/ClientOp :user/log-out
@@ -2258,11 +2258,11 @@
             %{} 'TestEntry (:name |reject-invalid-or-anonymous-business-operations)
               :code $ quote $ let
                   expect-rejected $ fn (value)
-                    hint-fn $ Fn Input (-> Unit) (:generics Input)
+                    fn-type $ Fn Input (-> Unit) (:generics Input)
                     assert= :rejected $ try
                       do (decode-client-dispatch-op value) :accepted
                       fn (message)
-                        hint-fn $ Fn String $ -> Tag
+                        fn-type $ Fn String $ -> Tag
                         , :rejected
                 do (expect-rejected None) (expect-rejected :user/log-out)
                   expect-rejected $ Op :user/log-out
@@ -2367,7 +2367,7 @@
                 (:none) (TwigVal :nil)
                 (:some m)
                   TwigVal :map $ map-list-kv m $ fn (k v)
-                    hint-fn $ Fn Tag String $ -> TwigEntry
+                    fn-type $ Fn Tag String $ -> TwigEntry
                     TwigEntry :key
                       TwigKey :tag $ to-string k
                       , :val $ TwigVal :string v
@@ -2379,23 +2379,23 @@
               (:empty) (TwigVal :nil)
               (:overview m)
                 TwigVal :map $ map-list-kv m $ fn (date entry)
-                  hint-fn $ Fn String (Map Tag String) (-> TwigEntry)
+                  fn-type $ Fn String (Map Tag String) (-> TwigEntry)
                   TwigEntry :key (TwigKey :string date) :val $ TwigVal :map $ map-list-kv entry
                     fn (k v)
-                      hint-fn $ Fn Tag String $ -> TwigEntry
+                      fn-type $ Fn Tag String $ -> TwigEntry
                       TwigEntry :key
                         TwigKey :tag $ to-string k
                         , :val $ TwigVal :string v
               (:members m)
                 TwigVal :map $ map-list-kv m $ fn (sid nickname)
-                  hint-fn $ Fn Number String $ -> TwigEntry
+                  fn-type $ Fn Number String $ -> TwigEntry
                   TwigEntry :key (TwigKey :number sid) :val $ TwigVal :string nickname
               (:personal-data m)
                 TwigVal :map $ map-list-kv m $ fn (date entry)
-                  hint-fn $ Fn String (Map Tag PersonalField) (-> TwigEntry)
+                  fn-type $ Fn String (Map Tag PersonalField) (-> TwigEntry)
                   TwigEntry :key (TwigKey :string date) :val $ TwigVal :map $ map-list-kv entry
                     fn (k v)
-                      hint-fn $ Fn Tag PersonalField $ -> TwigEntry
+                      fn-type $ Fn Tag PersonalField $ -> TwigEntry
                       TwigEntry :key
                         TwigKey :tag $ to-string k
                         , :val $ personal-field->twig-val v
@@ -2414,7 +2414,7 @@
               twig-tag-entry |router $ router->twig-val $ :router s
               twig-tag-entry |messages $ TwigVal :map $ map-list-kv (:messages s)
                 fn (k m)
-                  hint-fn $ Fn String Message $ -> TwigEntry
+                  fn-type $ Fn String Message $ -> TwigEntry
                   TwigEntry :key (TwigKey :string k) :val $ message->twig-val m
               twig-tag-entry |cursor $ date-info->twig-val $ :cursor s
               twig-tag-entry |user-id $ twig-opt-str $ :user-id s
@@ -2571,7 +2571,7 @@
             let
                 init $ Result :ok $ {}
               foldl entries init $ fn (acc entry)
-                hint-fn $ Fn
+                fn-type $ Fn
                   Result (Map Tag String) String
                   , TwigEntry $ ->
                     Result (Map Tag String) String
@@ -2711,7 +2711,7 @@
                 let
                     init $ Result :ok $ {}
                   foldl entries init $ fn (acc entry)
-                    hint-fn $ Fn
+                    fn-type $ Fn
                       Result (Map String Message) String
                       , TwigEntry $ ->
                         Result (Map String Message) String
@@ -2785,7 +2785,7 @@
                   :home $ let
                       init $ Result :ok $ {}
                       decoded $ foldl entries init $ fn (acc entry)
-                        hint-fn $ Fn
+                        fn-type $ Fn
                           Result
                             Map String $ Map Tag String
                             , String
@@ -2813,7 +2813,7 @@
                   :profile $ let
                       init $ Result :ok $ {}
                       decoded $ foldl entries init $ fn (acc entry)
-                        hint-fn $ Fn
+                        fn-type $ Fn
                           Result (Map Number String) String
                           , TwigEntry $ ->
                             Result (Map Number String) String
@@ -2834,7 +2834,7 @@
                   :data $ let
                       init $ Result :ok $ {}
                       decoded $ foldl entries init $ fn (acc entry)
-                        hint-fn $ Fn
+                        fn-type $ Fn
                           Result
                             Map String $ Map Tag PersonalField
                             , String
@@ -2852,7 +2852,7 @@
                                     let
                                         inner-init $ Result :ok $ {}
                                         inner-decoded $ foldl inner inner-init $ fn (iacc ientry)
-                                          hint-fn $ Fn
+                                          fn-type $ Fn
                                             Result (Map Tag PersonalField) String
                                             , TwigEntry $ ->
                                               Result (Map Tag PersonalField) String
@@ -3215,7 +3215,7 @@
                           (:map dm)
                             Some $ &map:fold-kv dm ({})
                               fn (acc k v)
-                                hint-fn $ Fn (Map Tag String) EdnValue EdnValue $ -> (Map Tag String)
+                                fn-type $ Fn (Map Tag String) EdnValue EdnValue $ -> (Map Tag String)
                                 match k
                                   (:tag tk)
                                     match v
@@ -3332,7 +3332,7 @@
                     assert= true $ try
                       do (load-stored-db! path) false
                       fn (message)
-                        hint-fn $ Fn String $ -> Bool
+                        fn-type $ Fn String $ -> Bool
                         , true
                     assert= text $ read-file path
                     assert= backup-text $ read-file backup
@@ -3562,7 +3562,7 @@
                     :date $ Some |2026-09-29
                     :text |entry
                 fn (diary)
-                  hint-fn $ Fn schema/Diary $ -> Unit
+                  fn-type $ Fn schema/Diary $ -> Unit
                   let
                       original $ schema/Op :diary/add-one diary
                     assert= original $ parse-client-op $ format-cirru-edn original
@@ -3602,22 +3602,22 @@
                   format-cirru-edn $ schema/Op :user/log-in $ [] |fixture-user
                   format-cirru-edn $ schema/Op :user/sign-up $ [] |fixture-user |fixture-password |extra
                 fn (raw)
-                  hint-fn $ Fn String $ -> Unit
+                  fn-type $ Fn String $ -> Unit
                   assert= |Invalid-credentials $ try
                     do (parse-client-op raw) |unexpected-success
                     fn (message)
-                      hint-fn $ Fn String $ -> String
+                      fn-type $ Fn String $ -> String
                       , message
               :tags $ #{} :regression
             %{} 'TestEntry (:name |rejects-invalid-protocol-before-update)
               :code $ quote $ each
                 [] "|:: 'unknown-operation" "|:: 'user/log-in" "|:: 'user/log-in |fixture-user |fixture-password |extra" "|:: 'user/sign-up $ [] |fixture-user ([] |fixture-password)" "|:: 'session/set-cursor $ {} (:year 2026) (:month |invalid) (:day 4)"
                 fn (raw)
-                  hint-fn $ Fn String $ -> Unit
+                  fn-type $ Fn String $ -> Unit
                   assert= true $ try
                     do (parse-client-op raw) false
                     fn (message)
-                      hint-fn $ Fn String $ -> Bool
+                      fn-type $ Fn String $ -> Bool
                       , true
               :tags $ #{} :regression
         'persist-db! $ %{} 'CodeEntry (:doc |)
@@ -3750,7 +3750,7 @@
               assert= true $ try
                 do (validate-storage-migration candidate) false
                 fn (message)
-                  hint-fn $ Fn String $ -> Bool
+                  fn-type $ Fn String $ -> Bool
                   , true
               assert= original $ read-file path
               assert= saved-backup $ read-file backup
@@ -3867,7 +3867,7 @@
                         match sv
                           (:map sm)
                             &map:fold-kv sm &unit $ fn (acc k val)
-                              hint-fn $ Fn Unit EdnValue EdnValue $ -> Unit
+                              fn-type $ Fn Unit EdnValue EdnValue $ -> Unit
                               match k
                                 (:number _) acc
                                 _ $ raise "|$.sessions: expected number keys"
@@ -3879,7 +3879,7 @@
                           (:map um)
                             &map:fold-kv um ({})
                               fn (acc k raw-user)
-                                hint-fn $ Fn (Map String schema/User) EdnValue EdnValue $ -> (Map String schema/User)
+                                fn-type $ Fn (Map String schema/User) EdnValue EdnValue $ -> (Map String schema/User)
                                 match k
                                   (:string uid)
                                     match raw-user
@@ -3894,7 +3894,7 @@
                                                   (:map dm)
                                                     &map:fold-kv dm ({})
                                                       fn (dacc dk raw-diary)
-                                                        hint-fn $ Fn (Map String schema/Diary) EdnValue EdnValue $ -> (Map String schema/Diary)
+                                                        fn-type $ Fn (Map String schema/Diary) EdnValue EdnValue $ -> (Map String schema/Diary)
                                                         match dk
                                                           (:string date)
                                                             match raw-diary
@@ -4003,7 +4003,7 @@
                 assert= true $ try
                   do (parse-stored-db-with-format text) false
                   fn (message)
-                    hint-fn $ Fn String $ -> Bool
+                    fn-type $ Fn String $ -> Bool
                     , true
               :tags $ #{} :regression
         'strip-legacy-struct-headers $ %{} 'CodeEntry (:doc |)
@@ -4095,7 +4095,7 @@
                           (:map sm)
                             &map:fold-kv sm (Result :ok &unit)
                               fn (acc k _val)
-                                hint-fn $ Fn (Result Unit String) EdnValue EdnValue $ -> (Result Unit String)
+                                fn-type $ Fn (Result Unit String) EdnValue EdnValue $ -> (Result Unit String)
                                 match acc
                                   (:err e) (Result :err e)
                                   (:ok _)
@@ -4111,7 +4111,7 @@
                             &map:fold-kv um
                               Result :ok $ {}
                               fn (acc k raw-user)
-                                hint-fn $ Fn
+                                fn-type $ Fn
                                   Result (Map String schema/User) String
                                   , EdnValue EdnValue $ ->
                                     Result (Map String schema/User) String
@@ -4135,7 +4135,7 @@
                                                         &map:fold-kv dm
                                                           Result :ok $ {}
                                                           fn (dacc dk raw-diary)
-                                                            hint-fn $ Fn
+                                                            fn-type $ Fn
                                                               Result (Map String schema/Diary) String
                                                               , EdnValue EdnValue $ ->
                                                                 Result (Map String schema/Diary) String
@@ -4393,7 +4393,7 @@
                       {} $ 1 member
                       , :today today
                   send $ fn (session)
-                    hint-fn $ Fn schema/Session $ -> schema/ClientStore
+                    fn-type $ Fn schema/Session $ -> schema/ClientStore
                     let
                         server-store $ twig-container db session 7
                         frame $ .unwrap $ recollect.edn-diff/diff-client-twig None (schema/client-store->twig-val server-store)
@@ -4430,7 +4430,7 @@
                   guest $ struct-with schema/session (:id 1) (:cursor today)
                   member $ struct-with guest $ :user-id (Some |user-1)
                   store-of $ fn (diaries)
-                    hint-fn $ Fn (Map String schema/Diary) (-> schema/ClientStore)
+                    fn-type $ Fn (Map String schema/Diary) (-> schema/ClientStore)
                     let
                         user $ struct-with schema/user (:id |user-1) (:name |tester) (:nickname |Tester) (:diaries diaries)
                         db $ schema/Database :users
@@ -4440,7 +4440,7 @@
                             , :today today
                       twig-container db member 0
                   step $ fn (base old-twig new-store)
-                    hint-fn $ Fn recollect.edn-diff/TwigVal (Option recollect.edn-diff/TwigVal) schema/ClientStore $ -> schema/ClientSnapshot
+                    fn-type $ Fn recollect.edn-diff/TwigVal (Option recollect.edn-diff/TwigVal) schema/ClientStore $ -> schema/ClientSnapshot
                     let
                         next-twig $ schema/client-store->twig-val new-store
                         frame $ .unwrap $ recollect.edn-diff/diff-client-twig old-twig next-twig
@@ -4491,7 +4491,7 @@
         'twig-members $ %{} 'CodeEntry (:doc |)
           :code $ quote $ defn twig-members (sessions users)
             filter-map-kv sessions $ fn (sid session)
-              hint-fn $ Fn Number schema/Session $ -> (MapEntryDecision Number String)
+              fn-type $ Fn Number schema/Session $ -> (MapEntryDecision Number String)
               twig-member-entry users sid session
           :examples $ []
           :schema $ quote $ Fn (Map Number schema/Session) (Map String schema/User)
@@ -4499,7 +4499,7 @@
           :tests $ [] $ %{} 'TestEntry (:name |keeps-number-keys-and-drops-unresolved-users)
             :code $ quote $ let
                 make-session $ fn (id user-id)
-                  hint-fn $ Fn Number (Option String) (-> schema/Session)
+                  fn-type $ Fn Number (Option String) (-> schema/Session)
                   schema/Session :id id :user-id user-id :nickname | :messages ({}) :router (schema/Router :name :home :data None) :cursor $ app.util/DateInfo :year 2026 :month 9 :day 30
                 users $ assert-type
                   {} $ |u $ schema/User :name |Ada :id |u :nickname |Ada :password | :avatar None :diaries ({})
@@ -4525,7 +4525,7 @@
             let
                 month-prefix $ slice (format-to-date cursor) 0 $ Some 8
               filter-map-kv diaries $ fn (date diary)
-                hint-fn $ Fn String schema/Diary $ ->
+                fn-type $ Fn String schema/Diary $ ->
                   MapEntryDecision String $ Map Tag String
                 if (starts-with? date month-prefix) (twig-overview-entry date diary) (MapEntryDecision :drop)
           :examples $ []
