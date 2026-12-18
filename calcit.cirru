@@ -818,9 +818,6 @@
                   comp-guide "|What did you eat?"
                   render-content (:food diary)
                     fn (e d!)
-                      fn-type $ Fn respo.schema/RespoEvent
-                        Fn schema/ClientOp $ -> Unit
-                        -> Unit
                       .show plugin d! $ fn (data)
                         fn-type $ Fn String $ -> Unit
                         d! $ app.schema/ClientOp :diary/change $ app.schema/DiaryChange :field :food :date date :data data
@@ -835,9 +832,6 @@
                   comp-guide "|How did you sleep?"
                   render-content (:sleep diary)
                     fn (e d!)
-                      fn-type $ Fn respo.schema/RespoEvent
-                        Fn schema/ClientOp $ -> Unit
-                        -> Unit
                       .show plugin d! $ fn (data)
                         fn-type $ Fn String $ -> Unit
                         d! $ app.schema/ClientOp :diary/change $ app.schema/DiaryChange :field :sleep :date date :data data
@@ -853,9 +847,6 @@
                   comp-guide "|How you feel?"
                   render-content (:mood diary)
                     fn (e d!)
-                      fn-type $ Fn respo.schema/RespoEvent
-                        Fn schema/ClientOp $ -> Unit
-                        -> Unit
                       .show plugin d! $ fn (data)
                         fn-type $ Fn String $ -> Unit
                         d! $ app.schema/ClientOp :diary/change $ app.schema/DiaryChange :field :mood :date date :data data
@@ -871,9 +862,6 @@
                   comp-guide "|Where you went?"
                   render-content (:place diary)
                     fn (e d!)
-                      fn-type $ Fn respo.schema/RespoEvent
-                        Fn schema/ClientOp $ -> Unit
-                        -> Unit
                       .show plugin d! $ fn (data)
                         fn-type $ Fn String $ -> Unit
                         d! $ app.schema/ClientOp :diary/change $ app.schema/DiaryChange :field :place :date date :data data
@@ -889,9 +877,6 @@
                   comp-guide "|What's the highlights?"
                   render-content (:highlight diary)
                     fn (e d!)
-                      fn-type $ Fn respo.schema/RespoEvent
-                        Fn schema/ClientOp $ -> Unit
-                        -> Unit
                       .show plugin d! $ fn (data)
                         fn-type $ Fn String $ -> Unit
                         d! $ app.schema/ClientOp :diary/change $ app.schema/DiaryChange :field :highlight :date date :data data
@@ -907,9 +892,6 @@
                   comp-guide "|People met?"
                   render-content (:met diary)
                     fn (e d!)
-                      fn-type $ Fn respo.schema/RespoEvent
-                        Fn schema/ClientOp $ -> Unit
-                        -> Unit
                       .show plugin d! $ fn (data)
                         fn-type $ Fn String $ -> Unit
                         d! $ app.schema/ClientOp :diary/change $ app.schema/DiaryChange :field :met :date date :data data
@@ -925,9 +907,6 @@
                   comp-guide |Exercises?
                   render-content (:exercise diary)
                     fn (e d!)
-                      fn-type $ Fn respo.schema/RespoEvent
-                        Fn schema/ClientOp $ -> Unit
-                        -> Unit
                       .show plugin d! $ fn (data)
                         fn-type $ Fn String $ -> Unit
                         d! $ app.schema/ClientOp :diary/change $ app.schema/DiaryChange :field :exercise :date date :data data
@@ -943,9 +922,6 @@
                   comp-guide |Pains?
                   render-content (:pains diary)
                     fn (e d!)
-                      fn-type $ Fn respo.schema/RespoEvent
-                        Fn schema/ClientOp $ -> Unit
-                        -> Unit
                       .show plugin d! $ fn (data)
                         fn-type $ Fn String $ -> Unit
                         d! $ app.schema/ClientOp :diary/change $ app.schema/DiaryChange :field :pains :date date :data data
@@ -1088,9 +1064,6 @@
         'on-submit $ %{} 'CodeEntry (:doc |)
           :code $ quote $ defn on-submit (username password signup?)
             fn (_event dispatch!)
-              fn-type $ Fn respo.schema/RespoEvent
-                Fn schema/ClientOp $ -> Unit
-                -> Unit
               dispatch! $ if signup?
                 schema/ClientOp :user/sign-up $ [] username password
                 schema/ClientOp :user/log-in $ [] username password
@@ -1679,7 +1652,6 @@
                                     (:set ds)
                                       foldl (.to-list ds) (#{})
                                         fn (acc d)
-                                          fn-type $ Fn (Set String) EdnValue $ -> (Set String)
                                           match d
                                             (:string s) (include acc s)
                                             _ $ raise "|failed to decode holiday data: expected string day"
@@ -1817,9 +1789,6 @@
         'on-navigate $ %{} 'CodeEntry (:doc |)
           :code $ quote $ defn on-navigate (route)
             fn (event dispatch!)
-              fn-type $ Fn NavEvent
-                Fn app.schema/ClientOp $ -> Unit
-                -> Unit
               dispatch! $ app.schema/ClientOp :router/change $ app.schema/Router :name route :data None
           :examples $ []
           :schema $ quote $ Fn Tag
@@ -1900,7 +1869,6 @@
                 respo.core/keyed->
                   {} $ :class-name css/row
                   map-list-kv members $ fn (id nickname)
-                    fn-type $ Fn Number String $ -> respo.schema/ChildPair
                     respo.core/keyed-element id $ div
                       {} $ :class-name css-member-label
                       <> nickname
@@ -2571,10 +2539,6 @@
             let
                 init $ Result :ok $ {}
               foldl entries init $ fn (acc entry)
-                fn-type $ Fn
-                  Result (Map Tag String) String
-                  , TwigEntry $ ->
-                    Result (Map Tag String) String
                 match acc
                   (:err e) (Result :err e)
                   (:ok m)
@@ -2711,10 +2675,6 @@
                 let
                     init $ Result :ok $ {}
                   foldl entries init $ fn (acc entry)
-                    fn-type $ Fn
-                      Result (Map String Message) String
-                      , TwigEntry $ ->
-                        Result (Map String Message) String
                     match acc
                       (:err e) (Result :err e)
                       (:ok m)
@@ -2785,14 +2745,6 @@
                   :home $ let
                       init $ Result :ok $ {}
                       decoded $ foldl entries init $ fn (acc entry)
-                        fn-type $ Fn
-                          Result
-                            Map String $ Map Tag String
-                            , String
-                          , TwigEntry $ ->
-                            Result
-                              Map String $ Map Tag String
-                              , String
                         match acc
                           (:err e) (Result :err e)
                           (:ok m)
@@ -2813,10 +2765,6 @@
                   :profile $ let
                       init $ Result :ok $ {}
                       decoded $ foldl entries init $ fn (acc entry)
-                        fn-type $ Fn
-                          Result (Map Number String) String
-                          , TwigEntry $ ->
-                            Result (Map Number String) String
                         match acc
                           (:err e) (Result :err e)
                           (:ok m)
@@ -3215,7 +3163,6 @@
                           (:map dm)
                             Some $ &map:fold-kv dm ({})
                               fn (acc k v)
-                                fn-type $ Fn (Map Tag String) EdnValue EdnValue $ -> (Map Tag String)
                                 match k
                                   (:tag tk)
                                     match v
@@ -3867,7 +3814,6 @@
                         match sv
                           (:map sm)
                             &map:fold-kv sm &unit $ fn (acc k val)
-                              fn-type $ Fn Unit EdnValue EdnValue $ -> Unit
                               match k
                                 (:number _) acc
                                 _ $ raise "|$.sessions: expected number keys"
@@ -3879,7 +3825,6 @@
                           (:map um)
                             &map:fold-kv um ({})
                               fn (acc k raw-user)
-                                fn-type $ Fn (Map String schema/User) EdnValue EdnValue $ -> (Map String schema/User)
                                 match k
                                   (:string uid)
                                     match raw-user
@@ -3894,7 +3839,6 @@
                                                   (:map dm)
                                                     &map:fold-kv dm ({})
                                                       fn (dacc dk raw-diary)
-                                                        fn-type $ Fn (Map String schema/Diary) EdnValue EdnValue $ -> (Map String schema/Diary)
                                                         match dk
                                                           (:string date)
                                                             match raw-diary
@@ -4095,7 +4039,6 @@
                           (:map sm)
                             &map:fold-kv sm (Result :ok &unit)
                               fn (acc k _val)
-                                fn-type $ Fn (Result Unit String) EdnValue EdnValue $ -> (Result Unit String)
                                 match acc
                                   (:err e) (Result :err e)
                                   (:ok _)
@@ -4111,10 +4054,6 @@
                             &map:fold-kv um
                               Result :ok $ {}
                               fn (acc k raw-user)
-                                fn-type $ Fn
-                                  Result (Map String schema/User) String
-                                  , EdnValue EdnValue $ ->
-                                    Result (Map String schema/User) String
                                 match acc
                                   (:err e) (Result :err e)
                                   (:ok m-acc)
@@ -4135,10 +4074,6 @@
                                                         &map:fold-kv dm
                                                           Result :ok $ {}
                                                           fn (dacc dk raw-diary)
-                                                            fn-type $ Fn
-                                                              Result (Map String schema/Diary) String
-                                                              , EdnValue EdnValue $ ->
-                                                                Result (Map String schema/Diary) String
                                                             match dacc
                                                               (:err e) (Result :err e)
                                                               (:ok dm-acc)
