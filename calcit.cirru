@@ -121,7 +121,7 @@
                     ws-send! $ schema/Op :effect/ping
                   _ &unit
                 , &unit
-              , nil
+              , 3000
             println "|App started!"
             , &unit
           :examples $ []
@@ -482,7 +482,7 @@
           :tests $ []
             %{} 'TestEntry (:name |preserves-data-and-mixed-cursor)
               :code $ quote $ let
-                  data $ app.schema/DiaryEditorState :text |draft
+                  data $ {} $ :text |draft
                   root $ {}
                     :cursor $ [] :panel |item 7
                     :diary $ {} $ :data data
@@ -1089,7 +1089,11 @@
                   event $
                     fn ()
                       fn-type $ Fn (-> respo.schema/RespoEvent) (:features :js-ffi)
-                      respo.util.format/event->edn $ js-cast (calcit.js/new js/Event |click) 'respo.dom/DomEvent
+                      respo.util.format/event->edn $ js-cast
+                        js-object (:type |click) (:target js/null) (:defaultPrevented false) (:key |) (:code |) (:keyCode 0) (:ctrlKey false) (:metaKey false) (:altKey false) (:shiftKey false)
+                          :preventDefault $ fn () &unit
+                          :stopPropagation $ fn () &unit
+                        , 'respo.dom/DomEvent
                   result $ handler event deliver
                 assert= &unit result
                 assert=
@@ -1107,7 +1111,11 @@
                   event $
                     fn ()
                       fn-type $ Fn (-> respo.schema/RespoEvent) (:features :js-ffi)
-                      respo.util.format/event->edn $ js-cast (calcit.js/new js/Event |click) 'respo.dom/DomEvent
+                      respo.util.format/event->edn $ js-cast
+                        js-object (:type |click) (:target js/null) (:defaultPrevented false) (:key |) (:code |) (:keyCode 0) (:ctrlKey false) (:metaKey false) (:altKey false) (:shiftKey false)
+                          :preventDefault $ fn () &unit
+                          :stopPropagation $ fn () &unit
+                        , 'respo.dom/DomEvent
                   result $ handler event deliver
                 assert= &unit result
                 assert=

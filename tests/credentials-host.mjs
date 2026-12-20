@@ -146,9 +146,46 @@ const date = map(["year", 2026], ["month", 9], ["day", 29]);
 const router = map(["name", tag("home")], ["data", null]);
 // Closed recollect@0.4.1 wire frames encode Option::none as nil and Option::some(v) as v.
 const rawStore = map(["logged-in?", false], ["reel-length", 0], ["count", 1], ["color", "#123456"], ["router", router], ["today", date], ["session", map(["id", 9], ["nickname", ""], ["messages", map()], ["router", map(["name", tag("home")])], ["cursor", date])]);
-globalThis.location = { hostname: "patch-fixture.invalid" };
-globalThis.window = { localStorage: { getItem: () => null }, addEventListener() {}, removeEventListener() {} };
-globalThis.document = { visibilityState: "visible", addEventListener() {}, removeEventListener() {} };
+globalThis.location = {
+  href: "https://patch-fixture.invalid/",
+  origin: "https://patch-fixture.invalid",
+  protocol: "https:",
+  host: "patch-fixture.invalid",
+  hostname: "patch-fixture.invalid",
+  port: "",
+  pathname: "/",
+  search: "",
+  hash: "",
+  assign() {},
+  replace() {},
+  reload() {},
+};
+globalThis.document = {
+  title: "",
+  readyState: "complete",
+  visibilityState: "visible",
+  body: null,
+  documentElement: null,
+  activeElement: null,
+  querySelector() { return null; },
+  createElement() { return {}; },
+  createElementNS() { return {}; },
+  addEventListener() {},
+  removeEventListener() {},
+};
+globalThis.window = {
+  innerWidth: 1024,
+  innerHeight: 768,
+  devicePixelRatio: 1,
+  document: globalThis.document,
+  onbeforeunload: () => {},
+  matchMedia() { return { matches: false, media: "", addEventListener() {}, removeEventListener() {} }; },
+  localStorage: { getItem: () => null },
+  addEventListener() {},
+  removeEventListener() {},
+  postMessage() {},
+  open() { return null; },
+};
 Object.defineProperty(globalThis, "navigator", { configurable: true, value: { onLine: true } });
 globalThis.WebSocket = class {
   constructor(url) { this.url = url; this.sent = []; this.onopen = this.onmessage = this.onclose = this.onerror = null; sockets.push(this); }
@@ -308,7 +345,7 @@ console.log("Six Calcit date and two typed login contracts passed; invalid date 
 const actions = [];
 const order = [];
 const submitted = [];
-const submitSocket = { send: text => { order.push("dispatch"); submitted.push(text); }, close() {} };
+const submitSocket = { onopen: null, onmessage: null, onclose: null, onerror: null, send: text => { order.push("dispatch"); submitted.push(text); }, close() {} };
 const submitClient = ws.create_client_with_$x_("wss://submit-fixture.invalid/", core._$n__$M_(), () => submitSocket);
 submitSocket.onopen({});
 core.reset_$x_(ws._$s_global_client, core._PCT__$o__$o_(core.Option, tag("some"), submitClient));
