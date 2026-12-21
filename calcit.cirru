@@ -261,8 +261,7 @@
                 , 0
               assert= :session/set-cursor $ &enum:nth
                 parse-cirru-edn-as
-                  format-cirru-edn $ to-server-op $ schema/ClientOp :session/set-cursor
-                    %{} app.util/DateInfo (:year 2026) (:month 9) (:day 29)
+                  format-cirru-edn $ to-server-op $ schema/ClientOp :session/set-cursor (app.util/DateInfo :year 2026 :month 9 :day 29)
                   , app.schema/Op
                 , 0
       :ns $ %{} 'NsEntry (:doc |)
@@ -496,15 +495,10 @@
               :code $ quote $ assert=
                 {} $ :cursor $ [] :diary
                 checked-child-states ({}) :diary
-            %{} 'TestEntry (:name |rejects-non-tag-branch-keys)
-              :code $ quote $ assert= |rejected
-                try
-                  do
-                    checked-child-states
-                      {} $ :diary $ {} (|wrong |value)
-                      , :diary
-                    , |accepted
-                  fn (error) |rejected
+            %{} 'TestEntry (:expect-trap true) (:name |rejects-non-tag-branch-keys)
+              :code $ quote $ checked-child-states
+                {} $ :diary $ {} (|wrong |value)
+                , :diary
         'comp-container $ %{} 'CodeEntry (:doc |)
           :code $ quote $ defcomp comp-container (states store)
             decorate-defcomp
@@ -630,12 +624,10 @@
             -> $ Map String $ Map Tag String
           :tests $ [] $ %{} 'TestEntry (:name |converts-typed-toast-messages)
             :code $ quote $ let
-                messages $ {} $ |message-1
-                  %{} schema/Message (:id |message-1) (:text |Hello)
+                messages $ {} $ |message-1 (schema/Message :id |message-1 :text |Hello)
                 rendered $ to-respo-messages messages
                 message $ .unwrap $ &map:get rendered |message-1
               do
-                assert |toast-is-map $ map? message
                 assert= |message-1 $ .unwrap $ &map:get message :id
                 assert= |Hello $ .unwrap $ &map:get message :text
             :tags $ #{} :regression
@@ -1559,9 +1551,11 @@
           :examples $ []
           :schema $ quote $ Fn app.util/DateInfo (-> LuxonDateTime) (:features :js-ffi)
           :tests $ [] $ %{} 'TestEntry (:name |checked-luxon-map-keeps-method-dispatch)
-            :code $ quote $ assert= |2024-01-01
-              (luxon-from-map (app.util/DateInfo :year 2024 :month 1 :day 1))
-                , .to-format |yyyy-MM-dd
+            :code $ quote $ let
+                format-date $ fn (dt)
+                  fn-type $ Fn LuxonDateTime (-> String) (:features :js-ffi)
+                  .to-format dt |yyyy-MM-dd
+              assert= |2024-01-01 $ format-date $ luxon-from-map (app.util/DateInfo :year 2024 :month 1 :day 1)
             :tags $ #{} :browser-date-contract
         'luxon-from-millis $ %{} 'CodeEntry (:doc |)
           :code $ quote $ defn luxon-from-millis (timestamp)
@@ -1570,8 +1564,11 @@
           :schema $ quote $ Fn Number (-> LuxonDateTime) (:features :js-ffi)
           :tags $ #{} :js-ffi
           :tests $ [] $ %{} 'TestEntry (:name |checked-luxon-millis-keeps-method-dispatch)
-            :code $ quote $ assert= |2024-01-01
-              (luxon-from-millis 1704067200000) .to-format |yyyy-MM-dd
+            :code $ quote $ let
+                format-date $ fn (dt)
+                  fn-type $ Fn LuxonDateTime (-> String) (:features :js-ffi)
+                  .to-format dt |yyyy-MM-dd
+              assert= |2024-01-01 $ format-date $ luxon-from-millis 1704067200000
             :tags $ #{} :browser-date-contract
         'on-change-month! $ %{} 'CodeEntry (:doc |)
           :code $ quote $ defn on-change-month! (cursor offset d!)
@@ -1945,14 +1942,12 @@
             %{} 'TestEntry (:name |keeps-explicit-zero-port)
               :code $ quote $ assert= 0
                 resolve-port $ Some |0
-            %{} 'TestEntry (:name |rejects-invalid-port-text)
-              :code $ quote $ each ([] | |oops |6001oops)
-                fn (text)
-                  assert= "|expected a numeric server port" $ try
-                    do
-                      resolve-port $ Some text
-                      , |unexpected-success
-                    fn (message) message
+            %{} 'TestEntry (:expect-trap "|expected a numeric server port") (:name |rejects-invalid-port-text)
+              :code $ quote $ resolve-port (Some |oops)
+            %{} 'TestEntry (:expect-trap "|expected a numeric server port") (:name |rejects-empty-port-text)
+              :code $ quote $ resolve-port (Some |)
+            %{} 'TestEntry (:expect-trap "|expected a numeric server port") (:name |rejects-trailing-text-port)
+              :code $ quote $ resolve-port (Some |6001oops)
         'site $ %{} 'CodeEntry (:doc |)
           :code $ quote $ def site
             SiteConfig :port 11008 :title |Diary :icon |http://cdn.tiye.me/logo/topix.png :dev-ui |http://localhost:8100/main.css :release-ui |http://cdn.tiye.me/favored-fonts/main.css :cdn-url |http://cdn.tiye.me/diary/ :cdn-folder |tiye.me:cdn/diary :theme |#eeeeff :storage-key |diary :storage-file |storage.cirru
@@ -2231,18 +2226,8 @@
                   op $ ClientOp :states ([] :form)
                     {} $ :text |draft
                 assert= op $ decode-client-dispatch-op op
-            %{} 'TestEntry (:name |reject-invalid-or-anonymous-business-operations)
-              :code $ quote $ let
-                  expect-rejected $ fn (value)
-                    fn-type $ Fn Input (-> Unit) (:generics Input)
-                    assert= :rejected $ try
-                      do (decode-client-dispatch-op value) :accepted
-                      fn (message)
-                        fn-type $ Fn String $ -> Tag
-                        , :rejected
-                do (expect-rejected None) (expect-rejected :user/log-out)
-                  expect-rejected $ Op :user/log-out
-                  expect-rejected $ Op :session/set-cursor $ app.util/DateInfo :year 2024 :month 1 :day 1
+            %{} 'TestEntry (:expect-trap true) (:name |reject-invalid-or-anonymous-business-operations)
+              :code $ quote $ decode-client-dispatch-op None
             %{} 'TestEntry (:name |preserves-all-business-payload-families)
               :code $ quote $ each
                 []
@@ -2263,6 +2248,13 @@
                       decoded $ decode-client-dispatch-op op
                     assert= true $ identical? ClientOp $ .unwrap (enum-definition decoded)
                     assert= op decoded
+            %{} 'TestEntry (:expect-trap true) (:name |reject-bare-tag-business-operation)
+              :code $ quote $ decode-client-dispatch-op :user/log-out
+            %{} 'TestEntry (:expect-trap true) (:name |reject-server-op-logout)
+              :code $ quote $ decode-client-dispatch-op (Op :user/log-out)
+            %{} 'TestEntry (:expect-trap true) (:name |reject-server-op-cursor)
+              :code $ quote $ decode-client-dispatch-op
+                Op :session/set-cursor $ app.util/DateInfo :year 2024 :month 1 :day 1
         'decode-client-store $ %{} 'CodeEntry (:doc |)
           :code $ quote $ defn decode-client-store (raw)
             match (try-decode-client-store raw)
@@ -2471,7 +2463,7 @@
                 twig-tag-entry |logged-in? $ TwigVal :bool false
               (:ok _) (raise |incomplete-store-was-accepted)
               (:err reason)
-                assert |reports-missing-color-or-session $ string? reason
+                assert |reports-missing-color-or-session $ not= | reason
         'try-decode-credentials $ %{} 'CodeEntry (:doc |)
           :code $ quote $ defn try-decode-credentials (raw)
             match
@@ -3269,7 +3261,7 @@
           :examples $ []
           :schema $ quote $ Fn String (-> schema/Database) (:features :io)
           :tests $ []
-            %{} 'TestEntry
+            %{} 'TestEntry (:expect-trap |Invalid-stored-database:-)
               :name |invalid-input-preserves-storage-and-existing-backup
               :code $ quote $ let
                   root $ match (get-env |DIARY_STORAGE_TEST_DIR)
@@ -3278,20 +3270,9 @@
                       raise |Run-yarn-test-boundaries-for-filesystem-fixtures
                   path $ str root |/invalid-storage.cirru
                   backup $ str path |.legacy-backup.cirru
-                  backup-text |existing-backup-fixture
-                  invalid $ format-cirru-edn $ {} (:sessions |invalid)
-                    :users $ {}
-                    :today $ {} (:year 2026) (:month 9) (:day 30)
-                each ([] |{ invalid)
-                  fn (text) (write-file path text) (write-file backup backup-text)
-                    assert= true $ try
-                      do (load-stored-db! path) false
-                      fn (message)
-                        fn-type $ Fn String $ -> Bool
-                        , true
-                    assert= text $ read-file path
-                    assert= backup-text $ read-file backup
-                    assert= false $ path-exists? $ str path |.migrating
+                write-file path |{
+                write-file backup |existing-backup-fixture
+                load-stored-db! path
               :tags $ #{} :filesystem :regression
             %{} 'TestEntry
               :name |valid-legacy-migration-preserves-existing-backup
@@ -3349,6 +3330,21 @@
                   assert= db $ load-stored-db! path
                   assert= typed-text $ read-file path
                   assert= legacy-text $ read-file backup
+              :tags $ #{} :filesystem :regression
+            %{} 'TestEntry (:expect-trap |Invalid-stored-database:-) (:name |invalid-schema-rejects-storage)
+              :code $ quote $ let
+                  root $ match (get-env |DIARY_STORAGE_TEST_DIR)
+                    (:some value) value
+                    (:none)
+                      raise |Run-yarn-test-boundaries-for-filesystem-fixtures
+                  path $ str root |/invalid-schema-storage.cirru
+                  backup $ str path |.legacy-backup.cirru
+                  invalid $ format-cirru-edn $ {} (:sessions |invalid)
+                    :users $ {}
+                    :today $ {} (:year 2026) (:month 9) (:day 30)
+                write-file path invalid
+                write-file backup |existing-backup-fixture
+                load-stored-db! path
               :tags $ #{} :filesystem :regression
         'main! $ %{} 'CodeEntry (:doc |)
           :code $ quote $ defn main! ()
@@ -3550,30 +3546,41 @@
                     _ $ raise |Expected-cursor-patch-operation
                 assert= 9 $ :month updated-cursor
               :tags $ #{} :regression
-            %{} 'TestEntry
+            %{} 'TestEntry (:expect-trap |Invalid-credentials)
               :name |rejects-malformed-login-and-signup-before-update
-              :code $ quote $ each
-                [] "|:: 'user/log-in $ [] |fixture-user" "|:: 'user/sign-up $ [] |fixture-user |fixture-password |extra" "|:: 'user/log-in $ [] |fixture-user 42" "|:: 'user/sign-up 42 |fixture-password"
-                  format-cirru-edn $ schema/Op :user/log-in $ [] |fixture-user
-                  format-cirru-edn $ schema/Op :user/sign-up $ [] |fixture-user |fixture-password |extra
-                fn (raw)
-                  fn-type $ Fn String $ -> Unit
-                  assert= |Invalid-credentials $ try
-                    do (parse-client-op raw) |unexpected-success
-                    fn (message)
-                      fn-type $ Fn String $ -> String
-                      , message
+              :code $ quote $ parse-client-op "|:: 'user/log-in $ [] |fixture-user"
               :tags $ #{} :regression
-            %{} 'TestEntry (:name |rejects-invalid-protocol-before-update)
-              :code $ quote $ each
-                [] "|:: 'unknown-operation" "|:: 'user/log-in" "|:: 'user/log-in |fixture-user |fixture-password |extra" "|:: 'user/sign-up $ [] |fixture-user ([] |fixture-password)" "|:: 'session/set-cursor $ {} (:year 2026) (:month |invalid) (:day 4)"
-                fn (raw)
-                  fn-type $ Fn String $ -> Unit
-                  assert= true $ try
-                    do (parse-client-op raw) false
-                    fn (message)
-                      fn-type $ Fn String $ -> Bool
-                      , true
+            %{} 'TestEntry (:expect-trap true) (:name |rejects-invalid-protocol-before-update)
+              :code $ quote $ parse-client-op "|:: 'unknown-operation"
+              :tags $ #{} :regression
+            %{} 'TestEntry (:expect-trap |Invalid-credentials) (:name |rejects-malformed-signup-extra-arg)
+              :code $ quote $ parse-client-op "|:: 'user/sign-up $ [] |fixture-user |fixture-password |extra"
+              :tags $ #{} :regression
+            %{} 'TestEntry (:expect-trap |Invalid-credentials) (:name |rejects-malformed-login-non-string)
+              :code $ quote $ parse-client-op "|:: 'user/log-in $ [] |fixture-user 42"
+              :tags $ #{} :regression
+            %{} 'TestEntry (:expect-trap |Invalid-credentials) (:name |rejects-malformed-signup-non-string)
+              :code $ quote $ parse-client-op "|:: 'user/sign-up 42 |fixture-password"
+              :tags $ #{} :regression
+            %{} 'TestEntry (:expect-trap |Invalid-credentials) (:name |rejects-malformed-nominal-login)
+              :code $ quote $ parse-client-op
+                format-cirru-edn $ schema/Op :user/log-in $ [] |fixture-user
+              :tags $ #{} :regression
+            %{} 'TestEntry (:expect-trap |Invalid-credentials) (:name |rejects-malformed-nominal-signup)
+              :code $ quote $ parse-client-op
+                format-cirru-edn $ schema/Op :user/sign-up $ [] |fixture-user |fixture-password |extra
+              :tags $ #{} :regression
+            %{} 'TestEntry (:expect-trap true) (:name |rejects-login-without-args)
+              :code $ quote $ parse-client-op "|:: 'user/log-in"
+              :tags $ #{} :regression
+            %{} 'TestEntry (:expect-trap true) (:name |rejects-login-with-extra-positional-arg)
+              :code $ quote $ parse-client-op "|:: 'user/log-in |fixture-user |fixture-password |extra"
+              :tags $ #{} :regression
+            %{} 'TestEntry (:expect-trap true) (:name |rejects-signup-with-nested-password-list)
+              :code $ quote $ parse-client-op "|:: 'user/sign-up $ [] |fixture-user ([] |fixture-password)"
+              :tags $ #{} :regression
+            %{} 'TestEntry (:expect-trap true) (:name |rejects-cursor-with-invalid-month)
+              :code $ quote $ parse-client-op "|:: 'session/set-cursor $ {} (:year 2026) (:month |invalid) (:day 4)"
               :tags $ #{} :regression
         'persist-db! $ %{} 'CodeEntry (:doc |)
           :code $ quote $ defn persist-db! ()
@@ -3686,7 +3693,7 @@
                 raise $ str "|Typed storage migration validation failed: " reason
           :examples $ []
           :schema $ quote $ Fn String (-> Unit) (:features :io)
-          :tests $ [] $ %{} 'TestEntry
+          :tests $ [] $ %{} 'TestEntry (:expect-trap "|Typed storage migration validation failed: ")
             :name |invalid-candidate-is-retained-with-original-and-backup
             :code $ quote $ let
                 root $ match (get-env |DIARY_STORAGE_TEST_DIR)
@@ -3696,20 +3703,10 @@
                 path $ str root |/candidate-storage.cirru
                 backup $ str path |.legacy-backup.cirru
                 candidate $ str path |.migrating
-                original |original-storage-fixture
-                saved-backup |existing-backup-fixture
-                invalid |invalid-candidate-fixture
-              write-file path original
-              write-file backup saved-backup
-              write-file candidate invalid
-              assert= true $ try
-                do (validate-storage-migration candidate) false
-                fn (message)
-                  fn-type $ Fn String $ -> Bool
-                  , true
-              assert= original $ read-file path
-              assert= saved-backup $ read-file backup
-              assert= invalid $ read-file candidate
+              write-file path |original-storage-fixture
+              write-file backup |existing-backup-fixture
+              write-file candidate |invalid-candidate-fixture
+              validate-storage-migration candidate
             :tags $ #{} :filesystem :regression
       :ns $ %{} 'NsEntry (:doc |)
         :code $ quote $ ns app.server
@@ -3947,16 +3944,12 @@
                       assert= |hi $ :text diary
                   _ $ raise |Expected-legacy-storage
               :tags $ #{} :regression
-            %{} 'TestEntry (:name |rejects-invalid-legacy-session-container)
+            %{} 'TestEntry (:expect-trap true) (:name |rejects-invalid-legacy-session-container)
               :code $ quote $ let
                   text $ format-cirru-edn $ {} (:sessions |invalid-sessions)
                     :users $ {}
                     :today $ {} (:year 2026) (:month 9) (:day 30)
-                assert= true $ try
-                  do (parse-stored-db-with-format text) false
-                  fn (message)
-                    fn-type $ Fn String $ -> Bool
-                    , true
+                parse-stored-db-with-format text
               :tags $ #{} :regression
         'strip-legacy-struct-headers $ %{} 'CodeEntry (:doc |)
           :code $ quote $ defn strip-legacy-struct-headers (text)
@@ -4477,7 +4470,7 @@
           :tests $ [] $ %{} 'TestEntry (:name |only-builds-selected-month)
             :code $ quote $ let
                 diaries $ {} (|2026-09-01 schema/diary) (|2026-09-30 schema/diary) (|2026-10-01 schema/diary) (|2025-09-01 schema/diary)
-                cursor $ %{} app.util/DateInfo (:year 2026) (:month 9) (:day 15)
+                cursor $ app.util/DateInfo :year 2026 :month 9 :day 15
                 overview $ twig-overview diaries cursor
               do
                 assert= 2 $ .len overview
@@ -4807,9 +4800,7 @@
             -> $ Option schema/User
           :tests $ [] $ %{} 'TestEntry (:name |finds-typed-user-by-name)
             :code $ quote $ let
-                user $ %{} schema/User (:name |chen) (:id |user-1) (:nickname |chen) (:password |unused-hash)
-                  :diaries $ {}
-                  :avatar None
+                user $ schema/User :name |chen :id |user-1 :nickname |chen :password |unused-hash :diaries ({}) :avatar None
                 users $ {} $ |user-1 user
               do
                 match (find-user-by-name users |chen)

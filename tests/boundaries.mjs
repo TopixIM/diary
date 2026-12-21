@@ -9,7 +9,7 @@ import { build } from "vite";
 const originalSnapshot = await readFile("calcit.cirru");
 const fixtures = await mkdtemp(join(tmpdir(), "diary-storage-boundaries-"));
 try {
-  const browserOnly = JSON.parse(execFileSync("calcit", ["--entry", "server", "test", "--tag", "browser-date-contract", "--list", "--format", "json"], {
+  const browserOnly = JSON.parse(execFileSync("calcit", ["test", "--tag", "browser-date-contract", "--list", "--format", "json"], {
     encoding: "utf8",
   }));
   // Exclude only the explicitly replayed browser contracts, never an
@@ -22,13 +22,17 @@ try {
     "app.util/get-today!#checked-date-preserves-calendar-fields",
     "app.util/get-yesterday!#checked-date-preserves-year-rollover",
   ].sort());
-  const browserLogin = JSON.parse(execFileSync("calcit", ["--entry", "server", "test", "--tag", "browser-login-contract", "--list", "--format", "json"], {
+  const browserLogin = JSON.parse(execFileSync("calcit", ["test", "--tag", "browser-login-contract", "--list", "--format", "json"], {
     encoding: "utf8",
   }));
   assert.deepEqual(browserLogin.tests.map(test => test.id).sort(), [
     "app.comp.login/on-submit#typed-login-callback-delivers-client-op",
     "app.comp.login/on-submit#typed-signup-callback-delivers-client-op",
   ].sort());
+  execFileSync("calcit", ["test", "--exclude-tag", "browser-date-contract", "--exclude-tag", "browser-login-contract", "--summary-only", "--require-match"], {
+    stdio: "inherit",
+    env: { ...process.env, DIARY_STORAGE_TEST_DIR: fixtures },
+  });
   execFileSync("calcit", ["--entry", "server", "test", "--exclude-tag", "browser-date-contract", "--exclude-tag", "browser-login-contract", "--summary-only", "--require-match"], {
     stdio: "inherit",
     env: { ...process.env, DIARY_STORAGE_TEST_DIR: fixtures },
@@ -55,19 +59,20 @@ try {
     ["app.client-state", ["try-client-patch", "try-client-message"]],
     ["app.comp.container", ["checked-child-states"]],
   ];
-  const rewriteTryForJsReplay = (node) => {
-    if (!Array.isArray(node)) return node;
-    if (node[0] === "try" && node.length === 3) {
-      const body = rewriteTryForJsReplay(node[1]);
-      const handler = rewriteTryForJsReplay(node[2]);
+  const wrapTestForJsReplay = (test) => {
+    if (test.expect_trap === true || typeof test.expect_trap === "string") {
+      const expected = typeof test.expect_trap === "string" ? test.expect_trap : "";
+      const checkErr = expected.length > 0
+        ? ["assert", `|expected-trap`, [".includes?", "__replay_err", `|${expected}`]]
+        : "&unit";
       return [
         "match",
-        ["try-js", body],
-        [[":ok", "__replay_ok"], "__replay_ok"],
-        [[":err", "__replay_err"], [handler, "__replay_err"]],
+        ["try-js", test.code],
+        [[":ok", "_"], ["raise", `|expected-trap:${test.name}`]],
+        [[":err", "__replay_err"], checkErr],
       ];
     }
-    return node.map(rewriteTryForJsReplay);
+    return test.code;
   };
   const operations = [];
   let count = 0;
@@ -78,7 +83,7 @@ try {
       if (response.diagnostics.length || !response.data.tests.length) {
         throw new Error(`Missing checked boundary tests: ${namespace}/${name}`);
       }
-      return response.data.tests.map((test) => rewriteTryForJsReplay(test.code));
+      return response.data.tests.map(wrapTestForJsReplay);
     });
     count += trees.length;
     operations.push(
