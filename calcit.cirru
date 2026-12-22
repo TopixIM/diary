@@ -3609,7 +3609,7 @@
               sync-clients! @*reader-reel
             , &unit
           :examples $ []
-          :schema $ quote $ Fn (-> Unit) (:features :state)
+          :schema $ quote $ Fn (-> Unit) (:features :io :state)
         'run-server! $ %{} 'CodeEntry (:doc |)
           :code $ quote $ defn run-server! (port)
             wss-serve! (&{} :port port)
@@ -3670,7 +3670,7 @@
                     (:none) &unit
                 , &unit
           :examples $ []
-          :schema $ quote $ Fn (cumulo-reel.core/ReelState schema/Database) (-> Unit) (:features :state)
+          :schema $ quote $ Fn (cumulo-reel.core/ReelState schema/Database) (-> Unit) (:features :io :state)
           :tests $ [] $ %{} 'TestEntry (:name |empty-client-sync-returns-unit)
             :code $ quote $ let
                 before @*client-caches
@@ -4309,7 +4309,7 @@
                       (:none) logged-out
                 (:none) logged-out
           :examples $ []
-          :schema $ quote $ Fn schema/Database schema/Session Number (-> schema/ClientStore)
+          :schema $ quote $ Fn schema/Database schema/Session Number (-> schema/ClientStore) (:features :io)
           :tests $ []
             %{} 'TestEntry (:name |optional-fields-round-trip-over-wire)
               :code $ quote $ let
