@@ -1885,8 +1885,11 @@
             :reel/merge
           :schema $ quote EnumDef
         'ClientRouter $ %{} 'CodeEntry
-          :code $ quote $ defstruct ClientRouter (:name Tag) (:data app.schema/RouterData)
+          :code $ quote $ defstruct ClientRouter (:name Tag) (:data app.schema/RouterData) (:impls ToTwigVal)
           :schema $ quote StructDef
+        'ClientRouter-ToTwigVal $ %{} 'CodeEntry
+          :code $ quote $ defimpl ClientRouter ToTwigVal (.to-twig-val client-router->twig-val)
+          :schema $ quote Impl
         'ClientSnapshot $ %{} 'CodeEntry
           :code $ quote $ defstruct ClientSnapshot (:raw recollect.edn-diff/TwigVal) (:store app.schema/ClientStore)
           :schema $ quote StructDef
@@ -1897,11 +1900,19 @@
           :code $ quote $ defstruct ClientStore (:logged-in? Bool) (:session app.schema/Session) (:reel-length Number) (:router app.schema/ClientRouter) (:today app.util/DateInfo) (:count Number) (:color String)
             :user $ Option app.schema/ClientUser
             :diary $ Option app.schema/Diary
+            :impls ToTwigVal
           :schema $ quote StructDef
+        'ClientStore-ToTwigVal $ %{} 'CodeEntry
+          :code $ quote $ defimpl ClientStore ToTwigVal (.to-twig-val client-store->twig-val)
+          :schema $ quote Impl
         'ClientUser $ %{} 'CodeEntry
           :code $ quote $ defstruct ClientUser (:name String) (:id String) (:nickname String)
             :avatar $ Option String
+            :impls ToTwigVal
           :schema $ quote StructDef
+        'ClientUser-ToTwigVal $ %{} 'CodeEntry
+          :code $ quote $ defimpl ClientUser ToTwigVal (.to-twig-val client-user->twig-val)
+          :schema $ quote Impl
         'CopyYesterday $ %{} 'CodeEntry
           :code $ quote $ defstruct CopyYesterday (:date-info app.util/DateInfo)
           :schema $ quote StructDef
@@ -1921,7 +1932,11 @@
           :code $ quote $ defstruct Diary (:food String) (:sleep String) (:mood String) (:place String) (:highlight String) (:met String) (:exercise String) (:pains String) (:text String)
             :date $ Option String
             :time $ Option Number
+            :impls ToTwigVal
           :schema $ quote StructDef
+        'Diary-ToTwigVal $ %{} 'CodeEntry
+          :code $ quote $ defimpl Diary ToTwigVal (.to-twig-val diary->twig-val)
+          :schema $ quote Impl
         'DiaryChange $ %{} 'CodeEntry
           :code $ quote $ defstruct DiaryChange (:field Tag) (:date String) (:data String)
           :schema $ quote StructDef
@@ -1935,8 +1950,11 @@
           :code $ quote $ defstruct LoginState (:username String) (:password String)
           :schema $ quote StructDef
         'Message $ %{} 'CodeEntry
-          :code $ quote $ defstruct Message (:id String) (:text String)
+          :code $ quote $ defstruct Message (:id String) (:text String) (:impls ToTwigVal)
           :schema $ quote StructDef
+        'Message-ToTwigVal $ %{} 'CodeEntry
+          :code $ quote $ defimpl Message ToTwigVal (.to-twig-val message->twig-val)
+          :schema $ quote Impl
         'Notification $ %{} 'CodeEntry
           :code $ quote $ defstruct Notification (:id String) (:kind Tag) (:text String)
           :schema $ quote StructDef
@@ -1970,19 +1988,31 @@
         'Router $ %{} 'CodeEntry
           :code $ quote $ defstruct Router (:name Tag)
             :data $ Option $ Map Tag String
+            :impls ToTwigVal
           :schema $ quote StructDef
+        'Router-ToTwigVal $ %{} 'CodeEntry
+          :code $ quote $ defimpl Router ToTwigVal (.to-twig-val router->twig-val)
+          :schema $ quote Impl
         'RouterData $ %{} 'CodeEntry
           :code $ quote $ defenum RouterData (:empty)
             :overview $ Map String $ Map Tag String
             :members $ Map Number String
             :personal-data $ Map String $ Map Tag PersonalField
+            :impls ToTwigVal
           :schema $ quote EnumDef
+        'RouterData-ToTwigVal $ %{} 'CodeEntry
+          :code $ quote $ defimpl RouterData ToTwigVal (.to-twig-val router-data->twig-val)
+          :schema $ quote Impl
         'Session $ %{} 'CodeEntry
           :code $ quote $ defstruct Session (:id Number) (:nickname String) (:router app.schema/Router)
             :messages $ Map String app.schema/Message
             :cursor app.util/DateInfo
             :user-id $ Option String
+            :impls ToTwigVal
           :schema $ quote StructDef
+        'Session-ToTwigVal $ %{} 'CodeEntry
+          :code $ quote $ defimpl Session ToTwigVal (.to-twig-val session->twig-val)
+          :schema $ quote Impl
         'User $ %{} 'CodeEntry
           :code $ quote $ defstruct User (:name String) (:id String) (:nickname String) (:password String)
             :diaries $ Map String app.schema/Diary
@@ -1990,46 +2020,39 @@
           :schema $ quote StructDef
         'client-router->twig-val $ %{} 'CodeEntry
           :code $ quote $ defn client-router->twig-val (r)
-            TwigVal :map $ []
-              twig-tag-entry |name $ TwigVal :tag $ to-string (:name r)
-              twig-tag-entry |data $ router-data->twig-val $ :data r
+            twig-fields $ []
+              twig-field :name $ tag->twig-val $ :name r
+              twig-field :data $ .to-twig-val $ :data r
           :schema $ quote $ Fn ClientRouter (-> TwigVal)
         'client-store->twig-val $ %{} 'CodeEntry
           :code $ quote $ defn client-store->twig-val (store)
-            TwigVal :map $ []
-              twig-tag-entry |logged-in? $ TwigVal :bool $ :logged-in? store
-              twig-tag-entry |session $ session->twig-val $ :session store
-              twig-tag-entry |reel-length $ TwigVal :number $ :reel-length store
-              twig-tag-entry |router $ client-router->twig-val $ :router store
-              twig-tag-entry |today $ date-info->twig-val $ :today store
-              twig-tag-entry |count $ TwigVal :number $ :count store
-              twig-tag-entry |color $ TwigVal :string $ :color store
-              twig-tag-entry |user $ match (:user store)
+            twig-fields $ []
+              twig-field :logged-in? $ bool->twig-val $ :logged-in? store
+              twig-field :session $ .to-twig-val $ :session store
+              twig-field :reel-length $ num->twig-val $ :reel-length store
+              twig-field :router $ .to-twig-val $ :router store
+              twig-field :today $ .to-twig-val $ :today store
+              twig-field :count $ num->twig-val $ :count store
+              twig-field :color $ str->twig-val $ :color store
+              twig-field :user $ match (:user store)
                 (:none) (TwigVal :nil)
-                (:some u) (client-user->twig-val u)
-              twig-tag-entry |diary $ match (:diary store)
+                (:some u) (.to-twig-val u)
+              twig-field :diary $ match (:diary store)
                 (:none) (TwigVal :nil)
-                (:some d) (diary->twig-val d)
+                (:some d) (.to-twig-val d)
           :schema $ quote $ Fn ClientStore (-> TwigVal)
         'client-user->twig-val $ %{} 'CodeEntry
           :code $ quote $ defn client-user->twig-val (u)
-            TwigVal :map $ []
-              twig-tag-entry |name $ TwigVal :string $ :name u
-              twig-tag-entry |id $ TwigVal :string $ :id u
-              twig-tag-entry |nickname $ TwigVal :string $ :nickname u
-              twig-tag-entry |avatar $ twig-opt-str $ :avatar u
+            twig-fields $ []
+              twig-field :name $ str->twig-val $ :name u
+              twig-field :id $ str->twig-val $ :id u
+              twig-field :nickname $ str->twig-val $ :nickname u
+              twig-field :avatar $ twig-opt-str $ :avatar u
           :schema $ quote $ Fn ClientUser (-> TwigVal)
         'database $ %{} 'CodeEntry
           :code $ quote $ def database
             Database :sessions ({}) :users ({}) :today $ app.util/DateInfo :year 2018 :month 6 :day 18
           :schema $ quote Database
-        'date-info->twig-val $ %{} 'CodeEntry
-          :code $ quote $ defn date-info->twig-val (d)
-            TwigVal :map $ []
-              twig-tag-entry |year $ TwigVal :number $ :year d
-              twig-tag-entry |month $ TwigVal :number $ :month d
-              twig-tag-entry |day $ TwigVal :number $ :day d
-          :schema $ quote $ Fn app.util/DateInfo (-> TwigVal)
         'decode-client-dispatch-op $ %{} 'CodeEntry
           :code $ quote $ defn decode-client-dispatch-op (op)
             if (enum? op)
@@ -2037,55 +2060,71 @@
                 (:none)
                   match op
                     (:states cursor data)
-                      if (list? cursor)
-                        ClientOp :states
-                          decode-map-as cursor $ List app.schema/ClientStateKey
-                          decode-map-as data app.schema/LocalStateValue
-                        raise |Invalid-local-state-cursor
+                      match
+                        try-decode-map-as cursor $ List app.schema/ClientStateKey
+                        (:ok typed-cursor)
+                          ClientOp :states typed-cursor $ decode-map-as data app.schema/LocalStateValue
+                        (:err _) (raise |Invalid-local-state-cursor)
                     _ $ raise |Expected-nominal-client-operation
                 (:some definition)
                   if (identical? definition ClientOp)
                     match op
                       (:session/remove-message payload)
-                        if (map? payload) (raise |Expected-client-operation-struct)
-                          match (try-decode-map-as payload Message)
-                            (:ok typed) (ClientOp :session/remove-message typed)
-                            (:err _) (raise |Invalid-client-operation-payload)
+                        match (try-struct->map payload)
+                          (:none) (raise |Expected-client-operation-struct)
+                          (:some _)
+                            match (try-decode-map-as payload Message)
+                              (:ok typed) (ClientOp :session/remove-message typed)
+                              (:err _) (raise |Invalid-client-operation-payload)
                       (:session/set-cursor payload)
-                        if (map? payload) (raise |Expected-client-operation-struct)
-                          match (try-decode-map-as payload app.util/DateInfo)
-                            (:ok typed) (ClientOp :session/set-cursor typed)
-                            (:err _) (raise |Invalid-client-operation-payload)
+                        match (try-struct->map payload)
+                          (:none) (raise |Expected-client-operation-struct)
+                          (:some _)
+                            match (try-decode-map-as payload app.util/DateInfo)
+                              (:ok typed) (ClientOp :session/set-cursor typed)
+                              (:err _) (raise |Invalid-client-operation-payload)
                       (:session/merge-cursor payload)
-                        if (map? payload) (raise |Expected-client-operation-struct)
-                          match (try-decode-map-as payload CursorPatch)
-                            (:ok typed) (ClientOp :session/merge-cursor typed)
-                            (:err _) (raise |Invalid-client-operation-payload)
+                        match (try-struct->map payload)
+                          (:none) (raise |Expected-client-operation-struct)
+                          (:some _)
+                            match (try-decode-map-as payload CursorPatch)
+                              (:ok typed) (ClientOp :session/merge-cursor typed)
+                              (:err _) (raise |Invalid-client-operation-payload)
                       (:router/change payload)
-                        if (map? payload) (raise |Expected-client-operation-struct)
-                          match (try-decode-map-as payload Router)
-                            (:ok typed) (ClientOp :router/change typed)
-                            (:err _) (raise |Invalid-client-operation-payload)
+                        match (try-struct->map payload)
+                          (:none) (raise |Expected-client-operation-struct)
+                          (:some _)
+                            match (try-decode-map-as payload Router)
+                              (:ok typed) (ClientOp :router/change typed)
+                              (:err _) (raise |Invalid-client-operation-payload)
                       (:diary/add-one payload)
-                        if (map? payload) (raise |Expected-client-operation-struct)
-                          match (try-decode-map-as payload Diary)
-                            (:ok typed) (ClientOp :diary/add-one typed)
-                            (:err _) (raise |Invalid-client-operation-payload)
+                        match (try-struct->map payload)
+                          (:none) (raise |Expected-client-operation-struct)
+                          (:some _)
+                            match (try-decode-map-as payload Diary)
+                              (:ok typed) (ClientOp :diary/add-one typed)
+                              (:err _) (raise |Invalid-client-operation-payload)
                       (:diary/change payload)
-                        if (map? payload) (raise |Expected-client-operation-struct)
-                          match (try-decode-map-as payload DiaryChange)
-                            (:ok typed) (ClientOp :diary/change typed)
-                            (:err _) (raise |Invalid-client-operation-payload)
+                        match (try-struct->map payload)
+                          (:none) (raise |Expected-client-operation-struct)
+                          (:some _)
+                            match (try-decode-map-as payload DiaryChange)
+                              (:ok typed) (ClientOp :diary/change typed)
+                              (:err _) (raise |Invalid-client-operation-payload)
                       (:diary/copy-yesterday payload)
-                        if (map? payload) (raise |Expected-client-operation-struct)
-                          match (try-decode-map-as payload CopyYesterday)
-                            (:ok typed) (ClientOp :diary/copy-yesterday typed)
-                            (:err _) (raise |Invalid-client-operation-payload)
+                        match (try-struct->map payload)
+                          (:none) (raise |Expected-client-operation-struct)
+                          (:some _)
+                            match (try-decode-map-as payload CopyYesterday)
+                              (:ok typed) (ClientOp :diary/copy-yesterday typed)
+                              (:err _) (raise |Invalid-client-operation-payload)
                       (:today payload)
-                        if (map? payload) (raise |Expected-client-operation-struct)
-                          match (try-decode-map-as payload app.util/DateInfo)
-                            (:ok typed) (ClientOp :today typed)
-                            (:err _) (raise |Invalid-client-operation-payload)
+                        match (try-struct->map payload)
+                          (:none) (raise |Expected-client-operation-struct)
+                          (:some _)
+                            match (try-decode-map-as payload app.util/DateInfo)
+                              (:ok typed) (ClientOp :today typed)
+                              (:err _) (raise |Invalid-client-operation-payload)
                       _ $ decode-map-as op 'app.schema/ClientOp
                     raise |Expected-nominal-client-operation
               raise |Expected-client-operation
@@ -2151,26 +2190,24 @@
           :schema $ quote Diary
         'diary->twig-val $ %{} 'CodeEntry
           :code $ quote $ defn diary->twig-val (d)
-            TwigVal :map $ []
-              twig-tag-entry |food $ TwigVal :string $ :food d
-              twig-tag-entry |sleep $ TwigVal :string $ :sleep d
-              twig-tag-entry |mood $ TwigVal :string $ :mood d
-              twig-tag-entry |place $ TwigVal :string $ :place d
-              twig-tag-entry |highlight $ TwigVal :string $ :highlight d
-              twig-tag-entry |met $ TwigVal :string $ :met d
-              twig-tag-entry |exercise $ TwigVal :string $ :exercise d
-              twig-tag-entry |pains $ TwigVal :string $ :pains d
-              twig-tag-entry |text $ TwigVal :string $ :text d
-              twig-tag-entry |date $ twig-opt-str $ :date d
-              twig-tag-entry |time $ match (:time d)
-                (:none) (TwigVal :nil)
-                (:some n) (TwigVal :number n)
+            twig-fields $ []
+              twig-field :food $ str->twig-val $ :food d
+              twig-field :sleep $ str->twig-val $ :sleep d
+              twig-field :mood $ str->twig-val $ :mood d
+              twig-field :place $ str->twig-val $ :place d
+              twig-field :highlight $ str->twig-val $ :highlight d
+              twig-field :met $ str->twig-val $ :met d
+              twig-field :exercise $ str->twig-val $ :exercise d
+              twig-field :pains $ str->twig-val $ :pains d
+              twig-field :text $ str->twig-val $ :text d
+              twig-field :date $ twig-opt-str $ :date d
+              twig-field :time $ twig-opt-num $ :time d
           :schema $ quote $ Fn Diary (-> TwigVal)
         'message->twig-val $ %{} 'CodeEntry
           :code $ quote $ defn message->twig-val (m)
-            TwigVal :map $ []
-              twig-tag-entry |id $ TwigVal :string $ :id m
-              twig-tag-entry |text $ TwigVal :string $ :text m
+            twig-fields $ []
+              twig-field :id $ str->twig-val $ :id m
+              twig-field :text $ str->twig-val $ :text m
           :schema $ quote $ Fn Message (-> TwigVal)
         'notification $ %{} 'CodeEntry
           :code $ quote $ def notification (Notification :id | :kind :info :text |)
@@ -2195,16 +2232,11 @@
           :schema $ quote Router
         'router->twig-val $ %{} 'CodeEntry
           :code $ quote $ defn router->twig-val (r)
-            TwigVal :map $ []
-              twig-tag-entry |name $ TwigVal :tag $ to-string (:name r)
-              twig-tag-entry |data $ match (:data r)
+            twig-fields $ []
+              twig-field :name $ tag->twig-val $ :name r
+              twig-field :data $ match (:data r)
                 (:none) (TwigVal :nil)
-                (:some m)
-                  TwigVal :map $ map-list-kv m $ fn (k v)
-                    fn-type $ Fn Tag String $ -> TwigEntry
-                    TwigEntry :key
-                      TwigKey :tag $ to-string k
-                      , :val $ TwigVal :string v
+                (:some m) (twig-tag-str-map m)
           :schema $ quote $ Fn Router (-> TwigVal)
         'router-data->twig-val $ %{} 'CodeEntry
           :code $ quote $ defn router-data->twig-val (rd)
@@ -2213,25 +2245,15 @@
               (:overview m)
                 TwigVal :map $ map-list-kv m $ fn (date entry)
                   fn-type $ Fn String (Map Tag String) (-> TwigEntry)
-                  TwigEntry :key (TwigKey :string date) :val $ TwigVal :map $ map-list-kv entry
-                    fn (k v)
-                      fn-type $ Fn Tag String $ -> TwigEntry
-                      TwigEntry :key
-                        TwigKey :tag $ to-string k
-                        , :val $ TwigVal :string v
-              (:members m)
-                TwigVal :map $ map-list-kv m $ fn (sid nickname)
-                  fn-type $ Fn Number String $ -> TwigEntry
-                  TwigEntry :key (TwigKey :number sid) :val $ TwigVal :string nickname
+                  twig-entry-str date $ twig-tag-str-map entry
+              (:members m) (twig-num-str-map m)
               (:personal-data m)
                 TwigVal :map $ map-list-kv m $ fn (date entry)
                   fn-type $ Fn String (Map Tag PersonalField) (-> TwigEntry)
-                  TwigEntry :key (TwigKey :string date) :val $ TwigVal :map $ map-list-kv entry
+                  twig-entry-str date $ TwigVal :map $ map-list-kv entry
                     fn (k v)
                       fn-type $ Fn Tag PersonalField $ -> TwigEntry
-                      TwigEntry :key
-                        TwigKey :tag $ to-string k
-                        , :val $ personal-field->twig-val v
+                      twig-entry-tag (to-string k) (personal-field->twig-val v)
           :schema $ quote $ Fn RouterData (-> TwigVal)
         'session $ %{} 'CodeEntry
           :code $ quote $ def session
@@ -2239,16 +2261,13 @@
           :schema $ quote Session
         'session->twig-val $ %{} 'CodeEntry
           :code $ quote $ defn session->twig-val (s)
-            TwigVal :map $ []
-              twig-tag-entry |id $ TwigVal :number $ :id s
-              twig-tag-entry |nickname $ TwigVal :string $ :nickname s
-              twig-tag-entry |router $ router->twig-val $ :router s
-              twig-tag-entry |messages $ TwigVal :map $ map-list-kv (:messages s)
-                fn (k m)
-                  fn-type $ Fn String Message $ -> TwigEntry
-                  TwigEntry :key (TwigKey :string k) :val $ message->twig-val m
-              twig-tag-entry |cursor $ date-info->twig-val $ :cursor s
-              twig-tag-entry |user-id $ twig-opt-str $ :user-id s
+            twig-fields $ []
+              twig-field :id $ num->twig-val $ :id s
+              twig-field :nickname $ str->twig-val $ :nickname s
+              twig-field :router $ .to-twig-val $ :router s
+              twig-field :messages $ twig-map-str $ :messages s
+              twig-field :cursor $ .to-twig-val $ :cursor s
+              twig-field :user-id $ twig-opt-str $ :user-id s
           :schema $ quote $ Fn Session (-> TwigVal)
         'try-decode-client-store $ %{} 'CodeEntry
           :code $ quote $ defn try-decode-client-store (raw)
@@ -2793,8 +2812,7 @@
           :schema $ quote $ Fn (List TwigEntry) String
             -> $ Result Tag String
         'twig-tag-entry $ %{} 'CodeEntry
-          :code $ quote $ defn twig-tag-entry (name val)
-            TwigEntry :key (TwigKey :tag name) :val val
+          :code $ quote $ defn twig-tag-entry (k v) (twig-entry-tag k v)
           :schema $ quote $ Fn String TwigVal (-> TwigEntry)
         'user $ %{} 'CodeEntry
           :code $ quote $ def user
@@ -2803,7 +2821,7 @@
       :ns $ %{} 'NsEntry $ :code
         quote $ ns app.schema $ :require
           app.util :refer $ get-native-today!
-          recollect.edn-diff :refer $ TwigVal TwigEntry TwigKey twig-map-find twig-opt-str
+          recollect.edn-diff :refer $ ToTwigVal TwigVal TwigEntry TwigKey bool->twig-val num->twig-val str->twig-val tag->twig-val twig-entry-str twig-entry-tag twig-field twig-fields twig-map-find twig-map-str twig-num-str-map twig-opt-num twig-opt-str twig-tag-str-map
     'app.server $ %{} 'FileEntry
       :defs $ {}
         '*client-caches $ %{} 'CodeEntry
@@ -3471,7 +3489,7 @@
                         (:none) schema/session
                       , schema/Session
                     new-store $ twig-container db session reel-length
-                    next-twig $ schema/client-store->twig-val new-store
+                    next-twig $ .to-twig-val new-store
                   match
                     diff-client-twig (get @*client-caches sid) next-twig
                     (:some frame)
@@ -4640,8 +4658,18 @@
           :schema $ quote Trait
           :tags $ #{} :ffi :js-host
         'DateInfo $ %{} 'CodeEntry
-          :code $ quote $ defstruct DateInfo (:year Number) (:month Number) (:day Number)
+          :code $ quote $ defstruct DateInfo (:year Number) (:month Number) (:day Number) (:impls ToTwigVal)
           :schema $ quote StructDef
+        'DateInfo-ToTwigVal $ %{} 'CodeEntry
+          :code $ quote $ defimpl DateInfo ToTwigVal (.to-twig-val date-info->twig-val)
+          :schema $ quote Impl
+        'date-info->twig-val $ %{} 'CodeEntry
+          :code $ quote $ defn date-info->twig-val (d)
+            twig-fields $ []
+              twig-field :year $ num->twig-val $ :year d
+              twig-field :month $ num->twig-val $ :month d
+              twig-field :day $ num->twig-val $ :day d
+          :schema $ quote $ Fn DateInfo (-> recollect.edn-diff/TwigVal)
         'format-to-date $ %{} 'CodeEntry
           :code $ quote $ defn format-to-date (date-info)
             str (:year date-info) |-
@@ -4727,3 +4755,4 @@
         quote $ ns app.util $ :require
           calcit.std.date :refer $ get-time! extract-time
           |luxon :refer $ DateTime
+          recollect.edn-diff :refer $ ToTwigVal num->twig-val twig-field twig-fields
