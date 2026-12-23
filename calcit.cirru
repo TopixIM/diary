@@ -3,11 +3,11 @@
   :about "|Machine-generated snapshot. Do not edit directly — changes will be overwritten. Use `calcit query` to inspect and `calcit edit`/`calcit tree` to modify. Run `calcit docs agents --contract` before mutations; use `--full` for first orientation or changed contract digest. Manual edits must follow format and schema conventions, then run `calcit edit format`."
   :package |app
   :entries $ {}
-    :default $ {} (:init-fn 'app.client/main!) (:mode :js) (:reload-fn 'app.client/reload!) (:target :browser)
-      :modules $ [] |respo.calcit/ |recollect/ |respo-ui.calcit/ |ws-edn.calcit/ |cumulo-util.calcit/ |respo-message.calcit/ |cumulo-reel.calcit/ |respo-feather.calcit/ |alerts.calcit/
+    :default $ {} (:init-fn 'app.client/main!) (:reload-fn 'app.client/reload!) (:target :browser)
+      :modules $ []
       :type-slots $ {} $ :dispatch-op 'app.schema/ClientOp
-    :server $ {} (:init-fn 'app.server/main!) (:mode :native) (:reload-fn 'app.server/reload!) (:target :native)
-      :modules $ [] |recollect/ |cumulo-util.calcit/ |cumulo-reel.calcit/ |calcit.std/ |calcit-wss/
+    :server $ {} (:init-fn 'app.server/main!) (:reload-fn 'app.server/reload!) (:target :native)
+      :modules $ []
       :type-slots $ {} $ :dispatch-op 'app.schema/ClientOp
   :files $ {}
     'app.client $ %{} 'FileEntry
@@ -2246,15 +2246,12 @@
               (:empty) (TwigVal :nil)
               (:overview m)
                 TwigVal :map $ map-list-kv m $ fn (date entry)
-                  fn-type $ Fn String (Map Tag String) (-> TwigEntry)
                   twig-entry-str date $ twig-tag-str-map entry
               (:members m) (twig-num-str-map m)
               (:personal-data m)
                 TwigVal :map $ map-list-kv m $ fn (date entry)
-                  fn-type $ Fn String (Map Tag PersonalField) (-> TwigEntry)
                   twig-entry-str date $ TwigVal :map $ map-list-kv entry
                     fn (k v)
-                      fn-type $ Fn Tag PersonalField $ -> TwigEntry
                       twig-entry-tag (to-string k) (personal-field->twig-val v)
           :schema $ quote $ Fn RouterData (-> TwigVal)
         'session $ %{} 'CodeEntry
@@ -3932,7 +3929,14 @@
           :code $ quote $ defn try-parse-stored-db-with-format (text)
             match (try-parse-cirru-edn-as text app.schema/Database)
               (:ok data)
-                Result :ok $ StoredDbFormat :typed data
+                if
+                  and (.includes? text "|%{} 'Database")
+                    not $ .includes? text "|:avatar nil"
+                    or
+                      empty? $ :users data
+                      .includes? text "|%:: 'Option"
+                  Result :ok $ StoredDbFormat :typed data
+                  Result :ok $ StoredDbFormat :legacy data
               (:err _)
                 match (edn:parse text)
                   (:ok edn-val)
