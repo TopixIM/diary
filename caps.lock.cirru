@@ -66,9 +66,9 @@
       :reference |0.3.11
       :repository |calcit-lang/calcit-wss
       :dependencies $ {}
-    |calcit-lang/calcit.std $ {} (:commit |4989d0ffde4a06e78f73fb35a6d58284043d681b)
+    |calcit-lang/calcit.std $ {} (:commit |b2a35d133ef77d854be855863cd9778dd4e70ee3)
       :ref-kind :tag
-      :reference |0.3.0
+      :reference |0.3.1
       :repository |calcit-lang/calcit.std
       :dependencies $ {}
     |calcit-lang/js-ffi $ {} (:commit |1923a2f853579ddaeb87caa48cbf71a2c8406b3f)

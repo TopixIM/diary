@@ -113,12 +113,9 @@
             , &unit
           :schema $ quote $ Fn (-> Unit) (:features :io :js-ffi :state)
         'mount-target $ %{} 'CodeEntry
-          :code $ quote $ defn mount-target ()
-            match (query-selector |.app)
-              (:none) nil
-              (:some element) element
+          :code $ quote $ defn mount-target () (query-selector |.app)
           :schema $ quote $ Fn
-            -> $ JsNullish respo.dom/DomElement
+            -> $ Option respo.dom/DomElement
             :features :js-ffi
         'notify-render! $ %{} 'CodeEntry
           :code $ quote $ defn notify-render! ()
@@ -177,7 +174,10 @@
                       _ $ {}
                   (:none) ({})
                 store $ deref *store
-              render! (mount-target) (comp-container states store) dispatch!
+              match (mount-target)
+                (:some target)
+                  render! target (comp-container states store) dispatch!
+                (:none) &unit
           :schema $ quote $ Fn (-> Unit) (:features :io :js-ffi :state)
         'simulate-login! $ %{} 'CodeEntry
           :code $ quote $ defn simulate-login! ()
@@ -1473,9 +1473,9 @@
             :tags $ #{} :browser-date-contract
         'luxon-from-map $ %{} 'CodeEntry
           :code $ quote $ defn luxon-from-map (date-info)
-            js-cast
-              .!fromObject DateTime $ calcit.js/to-js-data date-info
-              , 'app.comp.month/LuxonDateTime
+            let
+                factory $ js-cast DateTime 'app.comp.month/LuxonFactory
+              factory .from-object $ to-js-dict date-info
           :schema $ quote $ Fn app.util/DateInfo (-> LuxonDateTime) (:features :js-ffi)
           :tests $ [] $ %{} 'TestEntry (:name |checked-luxon-map-keeps-method-dispatch)
             :code $ quote $ let
@@ -1486,7 +1486,9 @@
             :tags $ #{} :browser-date-contract
         'luxon-from-millis $ %{} 'CodeEntry
           :code $ quote $ defn luxon-from-millis (timestamp)
-            js-cast (.!fromMillis DateTime timestamp) 'app.comp.month/LuxonDateTime
+            let
+                factory $ js-cast DateTime 'app.comp.month/LuxonFactory
+              factory .from-millis timestamp
           :schema $ quote $ Fn Number (-> LuxonDateTime) (:features :js-ffi)
           :tags $ #{} :js-ffi
           :tests $ [] $ %{} 'TestEntry (:name |checked-luxon-millis-keeps-method-dispatch)

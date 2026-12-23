@@ -36,10 +36,10 @@ jobs:
           yarn --version
 
       - name: Set up Calcit and Caps
-        uses: calcit-lang/setup-calcit@v1.5.3
+        uses: calcit-lang/setup-calcit@v1.5.4
         with:
           tools: calcit,caps
-          caps-version: "0.2.0"
+          caps-version: "0.2.1"
 
       - name: Install dependencies
         run: |
