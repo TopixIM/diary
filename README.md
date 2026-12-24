@@ -6,6 +6,8 @@ Diary
 
 Preview http://diary.topix.im
 
+Source viewer: https://repo.calcit-lang.org/calcit-viewer/?repo=TopixIM/diary
+
 ### Workflow
 
 https://github.com/Cumulo/calcium-workflow/
