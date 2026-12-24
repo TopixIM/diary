@@ -6,7 +6,7 @@ Diary
 
 Preview http://diary.topix.im
 
-Source viewer: https://repo.calcit-lang.org/calcit-viewer/?repo=TopixIM/diary
+Source viewer: <a href="https://repo.calcit-lang.org/calcit-viewer/?repo=TopixIM/diary" target="_blank" rel="noopener noreferrer">https://repo.calcit-lang.org/calcit-viewer/?repo=TopixIM/diary</a>
 
 ### Workflow
 
